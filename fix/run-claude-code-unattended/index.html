@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Running Claude Code unattended (cron, Task Scheduler, claude -p): a safety checklist</title>
+<meta name="description" content="Before you put claude -p on a cron job or a loop: turn limits, kill switches, budget caps, protected config and checkpoints.">
+<link rel="canonical" href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/run-claude-code-unattended/">
+<meta property="og:title" content="Running Claude Code unattended (cron, Task Scheduler, claude -p): a safety checklist">
+<meta property="og:description" content="Before you put claude -p on a cron job or a loop: turn limits, kill switches, budget caps, protected config and checkpoints.">
+<meta property="og:type" content="article">
+<style>:root{--bg:#0f1115;--fg:#e6e6e6;--mut:#9aa0a6;--card:#171a21;--bd:#2a2f3a;--acc:#d97757}
+*{box-sizing:border-box}body{margin:0;font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:780px;margin:0 auto;padding:24px 16px 64px}h1{font-size:1.6rem;line-height:1.3}h2{font-size:1.15rem;margin-top:1.8em}
+a{color:var(--acc)}code{background:#232833;padding:1px 4px;border-radius:3px;font-size:.92em}
+pre{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:12px;overflow:auto;font:13px/1.5 ui-monospace,Consolas,monospace}
+pre code{background:none;padding:0}.cta{display:inline-block;background:var(--acc);color:#fff;padding:10px 16px;border-radius:8px;font-weight:600;text-decoration:none;margin:8px 0}
+.box{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px 16px;margin-top:24px}nav{font-size:.9rem;color:var(--mut)}footer{color:var(--mut);font-size:.85rem;margin-top:48px}
+ul.rel li{margin:4px 0}</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"How do I stop a Claude Code agent running from cron?","acceptedAnswer":{"@type":"Answer","text":"Make the runner script check for a STOP (or HALT) file before each run and exit if it exists; then creating that file stops the loop without killing processes."}},{"@type":"Question","name":"Is --dangerously-skip-permissions safe for cron jobs?","acceptedAnswer":{"@type":"Answer","text":"It skips permission prompts and allow/ask rules; deny rules and hooks still apply. Prefer an explicit allow list in headless mode, and protect your settings and hooks with deny rules plus a PreToolUse hook."}}]}</script>
+</head>
+<body>
+<main>
+<nav><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/">Claude Code Settings Doctor</a> › <a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/">Fixes</a></nav>
+<h1>Running Claude Code unattended — a safety checklist</h1>
+<p>Headless mode (<code>claude -p "prompt"</code>) makes it easy to run an agent from cron or a loop. These are the things that tend to go wrong when nobody is watching, and a cheap guard for each.</p>
+<ol>
+<li><b>Bound every run.</b> Pass <code>--max-turns</code> so one run can't loop forever, and back off (e.g. one hour) when the command exits non-zero — that's usually a rate limit or a network error.</li>
+<li><b>Kill switch.</b> Have the runner check for a <code>STOP</code> file before each run. It's easier than finding and killing a scheduled task at 2 a.m.</li>
+<li><b>Don't overlap.</b> If a run can take longer than the interval, use a lock (a <code>mkdir</code> lock directory is portable) so cron doesn't start a second agent on the same repo.</li>
+<li><b>Prefer allow lists over skipping permissions.</b> In <code>-p</code> mode, tools not allowed are refused. Allow what the agent needs; if you do use <code>--dangerously-skip-permissions</code>, remember only deny rules and hooks still protect you.</li>
+<li><b>Protect the guardrails themselves.</b> Deny <code>Edit(.claude/settings.json)</code> and <code>Edit(.claude/hooks/**)</code>, <em>and</em> add a PreToolUse hook for shell writes — see <a href="../deny-rules-shell-bypass/">why deny rules aren't enough</a>.</li>
+<li><b>Hard money cap outside the model.</b> Keep spending in a ledger file and let a Stop hook compare it with a cap the agent cannot edit; on breach, write a <code>HALT</code> file the runner refuses to pass. Real payments should go through a human.</li>
+<li><b>Persist memory, then commit.</b> Each run should end by writing a state file (what was done, what's next) and committing, so the next run resumes instead of restarting. Let the runner commit anything left over as a fallback.</li>
+<li><b>Lint the config after every edit.</b> A BOM or trailing comma silently disables every hook and deny rule in the file — <a href="../settings-json-bom/">BOM</a>, <a href="../trailing-comma-comments/">commas</a>.</li>
+</ol>
+<h2>Related fixes</h2><ul class="rel"><li><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/deny-rules-shell-bypass/">Your Edit() deny rule doesn't stop `echo &gt; .claude/settings.json`</a></li><li><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/hooks-not-firing/">Claude Code hooks not firing — an 8-point checklist</a></li><li><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/settings-json-bom/">settings.json starts with a BOM (PowerShell Set-Content / Out-File)</a></li><li><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/permission-rule-precedence/">Which permission rule wins? deny → ask → allow</a></li></ul>
+<div class="box"><strong>Check your whole file in 2 seconds.</strong> The free <a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/">Settings Doctor</a> runs in your browser (nothing is uploaded) and flags this and ~30 other mistakes with line numbers.<br><a class="cta" href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/">Open the Settings Doctor →</a></div>
+<div class="box"><strong>Running Claude Code unattended?</strong> A guardrail kit (heartbeat loop, budget circuit-breaker Stop hook, state.json memory, hardened settings) is in progress. <a href="https://github.com/wangsheng190331-crypto/claude-settings-doctor/issues/1">👍 the waitlist issue</a> to be notified.</div>
+<footer>Unofficial community guide, not affiliated with Anthropic. Verify against the <a href="https://code.claude.com/docs/en/settings" rel="nofollow">official settings docs</a>, <a href="https://code.claude.com/docs/en/permissions" rel="nofollow">permissions docs</a> and <a href="https://code.claude.com/docs/en/hooks" rel="nofollow">hooks docs</a>. Last reviewed 2026-12-03. <a href="https://github.com/wangsheng190331-crypto/claude-settings-doctor">Source &amp; corrections</a>.</footer>
+</main>
+</body>
+</html>

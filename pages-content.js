@@ -4,6 +4,70 @@ const pre = (s) => `<pre><code>${s.replace(/&/g, "&amp;").replace(/</g, "&lt;")}
 
 module.exports = [
   {
+    slug: "deny-rules-shell-bypass",
+    title: "Claude Code deny rules don't stop shell writes — protect settings.json with a PreToolUse hook",
+    h1: "Your Edit() deny rule doesn't stop `echo > .claude/settings.json`",
+    desc: "Permission deny rules like Edit(.claude/settings.json) apply to the file-editing tools. A shell command can still overwrite the file. Close the gap with a small PreToolUse hook.",
+    related: ["write-permission-rule-ignored", "permission-rule-precedence", "hooks-not-firing", "run-claude-code-unattended"],
+    html: `<p>A rule such as <code>"deny": ["Edit(.claude/settings.json)"]</code> stops the <b>Edit/Write tools</b> from touching that file. It is a rule about a <em>tool</em>, not about the file system: if <code>Bash</code> (or <code>PowerShell</code>) is allowed, a command like <code>echo '{}' &gt; .claude/settings.json</code>, <code>sed -i</code>, <code>rm</code> or <code>git checkout -- .claude/</code> is a different tool call and is matched against <code>Bash(...)</code> rules instead.</p>
+<p>Bash deny rules are prefix/glob patterns over the command string, so trying to list every way to write a file (<code>Bash(echo *)</code>, <code>Bash(sed *)</code>…) is endless and blocks harmless commands too. A <b>PreToolUse hook</b> can look at the whole command and decide.</p>
+<h2>Minimal hook (Python)</h2>
+${pre(`# .claude/hooks/protect.py  - exit code 2 blocks the call; stderr is shown to Claude
+import json, re, sys
+p = json.load(sys.stdin)
+ti = p.get("tool_input") or {}
+text = (ti.get("file_path") or ti.get("command") or "").replace("\\\\", "/")
+if ".claude/settings" in text or ".claude/hooks" in text:
+    tool = p.get("tool_name")
+    writes = re.search(r"(>|\\b(rm|mv|cp|sed|tee|Set-Content|Out-File|Remove-Item)\\b)", text)
+    if tool in ("Edit", "Write", "MultiEdit") or writes:
+        print("Protected guardrail file - ask the human instead.", file=sys.stderr)
+        sys.exit(2)
+sys.exit(0)`)}
+<h2>Register it</h2>
+${pre(`{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|Bash|PowerShell",
+        "hooks": [
+          { "type": "command", "command": "python \\"$CLAUDE_PROJECT_DIR/.claude/hooks/protect.py\\"", "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}`)}
+<p>Keep the deny rules as well — two independent layers. Test it: ask Claude to run <code>echo x &gt;&gt; .claude/settings.json</code> and confirm the call is blocked, then check <code>/hooks</code> to see the hook registered.</p>
+<h2>Limits</h2>
+<p>Pattern matching is not a sandbox: an obfuscated command (variables, base64, a script that writes the file) can still get through. For hard guarantees, run the agent in a container or as an OS user without write permission on those files.</p>`,
+    faq: [
+      ["Does a Claude Code Edit() deny rule block Bash from writing the file?", "No. Edit(path) rules apply to the file-editing tools. A Bash or PowerShell command is a separate tool call matched against Bash(...) rules, so a shell redirect can still write the file unless a hook or OS permissions stop it."],
+      ["How do I block a tool call with a PreToolUse hook?", "Exit with code 2 from the hook command. Claude Code blocks the tool call and shows the hook's stderr message to Claude."],
+    ],
+  },
+  {
+    slug: "run-claude-code-unattended",
+    title: "Running Claude Code unattended (cron, Task Scheduler, claude -p): a safety checklist",
+    h1: "Running Claude Code unattended — a safety checklist",
+    desc: "Before you put claude -p on a cron job or a loop: turn limits, kill switches, budget caps, protected config and checkpoints.",
+    related: ["deny-rules-shell-bypass", "hooks-not-firing", "permission-rule-precedence", "settings-json-bom"],
+    html: `<p>Headless mode (<code>claude -p "prompt"</code>) makes it easy to run an agent from cron or a loop. These are the things that tend to go wrong when nobody is watching, and a cheap guard for each.</p>
+<ol>
+<li><b>Bound every run.</b> Pass <code>--max-turns</code> so one run can't loop forever, and back off (e.g. one hour) when the command exits non-zero — that's usually a rate limit or a network error.</li>
+<li><b>Kill switch.</b> Have the runner check for a <code>STOP</code> file before each run. It's easier than finding and killing a scheduled task at 2 a.m.</li>
+<li><b>Don't overlap.</b> If a run can take longer than the interval, use a lock (a <code>mkdir</code> lock directory is portable) so cron doesn't start a second agent on the same repo.</li>
+<li><b>Prefer allow lists over skipping permissions.</b> In <code>-p</code> mode, tools not allowed are refused. Allow what the agent needs; if you do use <code>--dangerously-skip-permissions</code>, remember only deny rules and hooks still protect you.</li>
+<li><b>Protect the guardrails themselves.</b> Deny <code>Edit(.claude/settings.json)</code> and <code>Edit(.claude/hooks/**)</code>, <em>and</em> add a PreToolUse hook for shell writes — see <a href="../deny-rules-shell-bypass/">why deny rules aren't enough</a>.</li>
+<li><b>Hard money cap outside the model.</b> Keep spending in a ledger file and let a Stop hook compare it with a cap the agent cannot edit; on breach, write a <code>HALT</code> file the runner refuses to pass. Real payments should go through a human.</li>
+<li><b>Persist memory, then commit.</b> Each run should end by writing a state file (what was done, what's next) and committing, so the next run resumes instead of restarting. Let the runner commit anything left over as a fallback.</li>
+<li><b>Lint the config after every edit.</b> A BOM or trailing comma silently disables every hook and deny rule in the file — <a href="../settings-json-bom/">BOM</a>, <a href="../trailing-comma-comments/">commas</a>.</li>
+</ol>`,
+    faq: [
+      ["How do I stop a Claude Code agent running from cron?", "Make the runner script check for a STOP (or HALT) file before each run and exit if it exists; then creating that file stops the loop without killing processes."],
+      ["Is --dangerously-skip-permissions safe for cron jobs?", "It skips permission prompts and allow/ask rules; deny rules and hooks still apply. Prefer an explicit allow list in headless mode, and protect your settings and hooks with deny rules plus a PreToolUse hook."],
+    ],
+  },
+  {
     slug: "hooks-not-firing",
     title: "Claude Code hooks not firing? 8-point checklist (settings.json)",
     h1: "Claude Code hooks not firing — an 8-point checklist",

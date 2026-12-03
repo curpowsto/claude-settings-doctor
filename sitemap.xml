@@ -2,6 +2,8 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://wangsheng190331-crypto.github.io/claude-settings-doctor/</loc><lastmod>2026-12-03</lastmod></url>
   <url><loc>https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/</loc><lastmod>2026-12-03</lastmod></url>
+  <url><loc>https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/deny-rules-shell-bypass/</loc><lastmod>2026-12-03</lastmod></url>
+  <url><loc>https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/run-claude-code-unattended/</loc><lastmod>2026-12-03</lastmod></url>
   <url><loc>https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/hooks-not-firing/</loc><lastmod>2026-12-03</lastmod></url>
   <url><loc>https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/settings-json-bom/</loc><lastmod>2026-12-03</lastmod></url>
   <url><loc>https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/write-permission-rule-ignored/</loc><lastmod>2026-12-03</lastmod></url>
