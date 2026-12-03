@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude Code PreToolUse hook: block or allow with permissionDecision (JSON output)</title>
+<meta name="description" content="How a Claude Code PreToolUse hook denies, asks or allows a tool call: hookSpecificOutput.permissionDecision, exit code 2 vs 1, stderr reasons, and why extra stdout breaks the JSON.">
+<link rel="canonical" href="https://curpowsto.github.io/claude-settings-doctor/fix/pretooluse-hook-permissiondecision/">
+<meta property="og:title" content="Claude Code PreToolUse hook: block or allow with permissionDecision (JSON output)">
+<meta property="og:description" content="How a Claude Code PreToolUse hook denies, asks or allows a tool call: hookSpecificOutput.permissionDecision, exit code 2 vs 1, stderr reasons, and why extra stdout breaks the JSON.">
+<meta property="og:type" content="article">
+<style>:root{--bg:#0f1115;--fg:#e6e6e6;--mut:#9aa0a6;--card:#171a21;--bd:#2a2f3a;--acc:#d97757}
+*{box-sizing:border-box}body{margin:0;font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:780px;margin:0 auto;padding:24px 16px 64px}h1{font-size:1.6rem;line-height:1.3}h2{font-size:1.15rem;margin-top:1.8em}
+a{color:var(--acc)}code{background:#232833;padding:1px 4px;border-radius:3px;font-size:.92em}
+pre{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:12px;overflow:auto;font:13px/1.5 ui-monospace,Consolas,monospace}
+pre code{background:none;padding:0}.cta{display:inline-block;background:var(--acc);color:#fff;padding:10px 16px;border-radius:8px;font-weight:600;text-decoration:none;margin:8px 0}
+.box{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px 16px;margin-top:24px}nav{font-size:.9rem;color:var(--mut)}footer{color:var(--mut);font-size:.85rem;margin-top:48px}
+ul.rel li{margin:4px 0}</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"How does a Claude Code PreToolUse hook block a tool call?","acceptedAnswer":{"@type":"Answer","text":"Either exit with code 2 (stderr becomes the reason shown to Claude) or exit 0 and print a JSON object with hookSpecificOutput.permissionDecision set to \"deny\" plus a permissionDecisionReason."}},{"@type":"Question","name":"Why does my PreToolUse hook with exit 1 not block?","acceptedAnswer":{"@type":"Answer","text":"Exit codes other than 0 and 2 are non-blocking errors: Claude Code shows a 'hook failed' notice and the tool call still proceeds. Use exit 2 or permissionDecision \"deny\"."}},{"@type":"Question","name":"Is \"decision\": \"block\" still supported in PreToolUse?","acceptedAnswer":{"@type":"Answer","text":"It is deprecated for PreToolUse. Use hookSpecificOutput.permissionDecision (\"allow\", \"deny\", \"ask\") and permissionDecisionReason instead."}}]}</script>
+</head>
+<body>
+<main>
+<nav><a href="https://curpowsto.github.io/claude-settings-doctor/">Claude Code Settings Doctor</a> › <a href="https://curpowsto.github.io/claude-settings-doctor/fix/">Fixes</a></nav>
+<h1>PreToolUse hook not blocking? Use `permissionDecision`, not `decision`</h1>
+<p>A <code>PreToolUse</code> hook can stop a tool call in two ways: <b>exit code 2</b> (stderr becomes the reason), or <b>exit 0 with a JSON object</b> on stdout. The current JSON shape is:</p>
+<pre><code>{
+  "hookSpecificOutput": {
+    "hookEventName": "PreToolUse",
+    "permissionDecision": "deny",
+    "permissionDecisionReason": "rm -rf is not allowed in this repo"
+  }
+}</code></pre>
+<ul>
+<li><code>permissionDecision</code>: <code>"allow"</code>, <code>"deny"</code>, <code>"ask"</code> (or <code>"defer"</code>, only in <code>-p</code> mode).</li>
+<li>The reason is shown to <b>Claude</b> for <code>deny</code> and to <b>you</b> in the prompt for <code>ask</code>.</li>
+<li>If several hooks disagree: <code>deny</code> &gt; <code>defer</code> &gt; <code>ask</code> &gt; <code>allow</code>.</li>
+<li>A hook's <code>allow</code> does <b>not</b> override your <code>deny</code>/<code>ask</code> permission rules — those are still evaluated.</li>
+</ul>
+<h2>Common reasons it "doesn't block"</h2>
+<ul>
+<li><b>Old format:</b> top-level <code>"decision": "block"</code> / <code>"reason"</code> is deprecated for PreToolUse (<code>approve</code>/<code>block</code> map to <code>allow</code>/<code>deny</code>). Move to <code>hookSpecificOutput.permissionDecision</code>.</li>
+<li><b>Exit 1 instead of 2:</b> exit codes other than 0 and 2 are non-blocking errors — you'll see a <code>PreToolUse:&lt;tool&gt; hook failed</code> notice and the tool still runs. (Exception: on Windows without Git Bash, any other non-zero code counts as a failure that can block.)</li>
+<li><b><code>continue: false</code></b> does not deny a PreToolUse call — use <code>permissionDecision: "deny"</code>.</li>
+<li><b>Dirty stdout:</b> stdout is parsed as JSON only if it contains <i>one JSON object and nothing else but whitespace</i>. A line echoed by your shell profile, or a debug <code>print()</code>, turns it into plain text. Log to stderr instead.</li>
+<li><b>Wrong matcher / structure:</b> the hook never ran at all — see the related guides below.</li>
+</ul>
+<h2>Minimal Python hook (blocks <code>rm -rf</code>)</h2>
+<pre><code># .claude/hooks/no_rm_rf.py
+import json, re, sys
+data = json.load(sys.stdin)
+cmd = (data.get("tool_input") or {}).get("command", "")
+if re.search(r"\brm\s+-[a-zA-Z]*r[a-zA-Z]*f|\brm\s+-[a-zA-Z]*f[a-zA-Z]*r", cmd):
+    print(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": "Blocked by no_rm_rf.py: recursive force delete"}}))
+sys.exit(0)</code></pre>
+<pre><code>"PreToolUse": [
+  { "matcher": "Bash",
+    "hooks": [ { "type": "command",
+      "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/no_rm_rf.py\"" } ] }
+]</code></pre>
+<p>Exit 2 also blocks, and with exit 2 the call stays blocked even if your JSON says <code>"allow"</code>. Pattern matching on shell strings is easy to bypass, so treat this as a seatbelt, not a sandbox. Paste your settings into the <a href="../../">Settings Doctor</a> to check the hook structure.</p>
+<h2>Related fixes</h2><ul class="rel"><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/deny-rules-shell-bypass/">Your Edit() deny rule doesn't stop `echo &gt; .claude/settings.json`</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/hooks-not-firing/">Claude Code hooks not firing — an 8-point checklist</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/hook-matcher-case-sensitive/">Hook matcher not matching: &quot;bash&quot; vs &quot;Bash&quot;</a></li></ul>
+<div class="box"><strong>Check your whole file in 2 seconds.</strong> The free <a href="https://curpowsto.github.io/claude-settings-doctor/">Settings Doctor</a> runs in your browser (nothing is uploaded) and flags this and ~30 other mistakes with line numbers.<br><a class="cta" href="https://curpowsto.github.io/claude-settings-doctor/">Open the Settings Doctor →</a></div>
+<div class="box"><strong>Running Claude Code unattended?</strong> The <em>Guardrail Kit</em> packages a tested setup: heartbeat loop (PowerShell + bash), budget circuit-breaker Stop hook, protected-paths PreToolUse hook, state.json memory and a hardened settings.json. <a class="cta" href="https://3831154629179.gumroad.com/l/kubetz" rel="noopener">Get the Guardrail Kit ($9) →</a></div>
+<footer>Unofficial community guide, not affiliated with Anthropic. Verify against the <a href="https://code.claude.com/docs/en/settings" rel="nofollow">official settings docs</a>, <a href="https://code.claude.com/docs/en/permissions" rel="nofollow">permissions docs</a> and <a href="https://code.claude.com/docs/en/hooks" rel="nofollow">hooks docs</a>. Last reviewed 2026-12-03. <a href="https://github.com/curpowsto/claude-settings-doctor">Source &amp; corrections</a>.</footer>
+</main>
+</body>
+</html>

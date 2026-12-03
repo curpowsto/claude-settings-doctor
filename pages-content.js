@@ -372,4 +372,55 @@ ${pre(`"command": "node \\"$CLAUDE_PROJECT_DIR/.claude/hooks/format.js\\""`)}
       ["Where does Claude Code save 'don't ask again' permissions?", "In the CLI, choosing 'Yes, and don't ask again' saves an allow rule to .claude/settings.local.json."],
     ],
   },
+  {
+    slug: "pretooluse-hook-permissiondecision",
+    title: "Claude Code PreToolUse hook: block or allow with permissionDecision (JSON output)",
+    h1: "PreToolUse hook not blocking? Use `permissionDecision`, not `decision`",
+    desc: "How a Claude Code PreToolUse hook denies, asks or allows a tool call: hookSpecificOutput.permissionDecision, exit code 2 vs 1, stderr reasons, and why extra stdout breaks the JSON.",
+    related: ["deny-rules-shell-bypass", "hooks-not-firing", "hook-matcher-case-sensitive"],
+    html: `<p>A <code>PreToolUse</code> hook can stop a tool call in two ways: <b>exit code 2</b> (stderr becomes the reason), or <b>exit 0 with a JSON object</b> on stdout. The current JSON shape is:</p>
+${pre(`{
+  "hookSpecificOutput": {
+    "hookEventName": "PreToolUse",
+    "permissionDecision": "deny",
+    "permissionDecisionReason": "rm -rf is not allowed in this repo"
+  }
+}`)}
+<ul>
+<li><code>permissionDecision</code>: <code>"allow"</code>, <code>"deny"</code>, <code>"ask"</code> (or <code>"defer"</code>, only in <code>-p</code> mode).</li>
+<li>The reason is shown to <b>Claude</b> for <code>deny</code> and to <b>you</b> in the prompt for <code>ask</code>.</li>
+<li>If several hooks disagree: <code>deny</code> &gt; <code>defer</code> &gt; <code>ask</code> &gt; <code>allow</code>.</li>
+<li>A hook's <code>allow</code> does <b>not</b> override your <code>deny</code>/<code>ask</code> permission rules — those are still evaluated.</li>
+</ul>
+<h2>Common reasons it "doesn't block"</h2>
+<ul>
+<li><b>Old format:</b> top-level <code>"decision": "block"</code> / <code>"reason"</code> is deprecated for PreToolUse (<code>approve</code>/<code>block</code> map to <code>allow</code>/<code>deny</code>). Move to <code>hookSpecificOutput.permissionDecision</code>.</li>
+<li><b>Exit 1 instead of 2:</b> exit codes other than 0 and 2 are non-blocking errors — you'll see a <code>PreToolUse:&lt;tool&gt; hook failed</code> notice and the tool still runs. (Exception: on Windows without Git Bash, any other non-zero code counts as a failure that can block.)</li>
+<li><b><code>continue: false</code></b> does not deny a PreToolUse call — use <code>permissionDecision: "deny"</code>.</li>
+<li><b>Dirty stdout:</b> stdout is parsed as JSON only if it contains <i>one JSON object and nothing else but whitespace</i>. A line echoed by your shell profile, or a debug <code>print()</code>, turns it into plain text. Log to stderr instead.</li>
+<li><b>Wrong matcher / structure:</b> the hook never ran at all — see the related guides below.</li>
+</ul>
+<h2>Minimal Python hook (blocks <code>rm -rf</code>)</h2>
+${pre(`# .claude/hooks/no_rm_rf.py
+import json, re, sys
+data = json.load(sys.stdin)
+cmd = (data.get("tool_input") or {}).get("command", "")
+if re.search(r"\\brm\\s+-[a-zA-Z]*r[a-zA-Z]*f|\\brm\\s+-[a-zA-Z]*f[a-zA-Z]*r", cmd):
+    print(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": "Blocked by no_rm_rf.py: recursive force delete"}}))
+sys.exit(0)`)}
+${pre(`"PreToolUse": [
+  { "matcher": "Bash",
+    "hooks": [ { "type": "command",
+      "command": "python \\"$CLAUDE_PROJECT_DIR/.claude/hooks/no_rm_rf.py\\"" } ] }
+]`)}
+<p>Exit 2 also blocks, and with exit 2 the call stays blocked even if your JSON says <code>"allow"</code>. Pattern matching on shell strings is easy to bypass, so treat this as a seatbelt, not a sandbox. Paste your settings into the <a href="../../">Settings Doctor</a> to check the hook structure.</p>`,
+    faq: [
+      ["How does a Claude Code PreToolUse hook block a tool call?", "Either exit with code 2 (stderr becomes the reason shown to Claude) or exit 0 and print a JSON object with hookSpecificOutput.permissionDecision set to \"deny\" plus a permissionDecisionReason."],
+      ["Why does my PreToolUse hook with exit 1 not block?", "Exit codes other than 0 and 2 are non-blocking errors: Claude Code shows a 'hook failed' notice and the tool call still proceeds. Use exit 2 or permissionDecision \"deny\"."],
+      ["Is \"decision\": \"block\" still supported in PreToolUse?", "It is deprecated for PreToolUse. Use hookSpecificOutput.permissionDecision (\"allow\", \"deny\", \"ask\") and permissionDecisionReason instead."],
+    ],
+  },
 ];
