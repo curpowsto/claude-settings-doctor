@@ -19,6 +19,9 @@ Running Claude Code from cron / `claude -p` with nobody watching? Minimum safe s
 2. Explicit `allow` rules or `--allowedTools` instead of bypassing permissions — [guide](https://curpowsto.github.io/claude-settings-doctor/fix/headless-p-mode-permission-denied/).
 3. A `PreToolUse` hook that blocks shell writes to `.claude/settings*` and `.claude/hooks/`, because `Edit()` deny rules don't cover `Bash` — [copy-paste hook](https://curpowsto.github.io/claude-settings-doctor/fix/deny-rules-shell-bypass/).
 4. A loop with a lock file, a STOP file and a spend cap — [walkthrough](https://curpowsto.github.io/claude-settings-doctor/fix/run-claude-code-unattended/).
+5. A `Stop` hook that can't loop forever (`stop_hook_active`) — [tested example](https://curpowsto.github.io/claude-settings-doctor/fix/stop-hook-infinite-loop/); on Windows, check [which shell runs your hooks](https://curpowsto.github.io/claude-settings-doctor/fix/hooks-windows-git-bash-powershell/).
+
+More tested hook recipes (PreToolUse, PostToolUse, Stop, UserPromptSubmit): **[Claude Code hooks examples](https://curpowsto.github.io/claude-settings-doctor/fix/claude-code-hooks-examples/)**.
 
 A packaged, tested version (hooks + heartbeat scripts + templates) is available as the **[Guardrail Kit ($9)](https://3831154629179.gumroad.com/l/kubetz)** — everything above stays free.
 

@@ -304,7 +304,7 @@ claude -p "Update dependency pins and run tests" --permission-mode auto --permis
     title: "Claude Code hook: auto-format files after every edit (PostToolUse + Prettier)",
     h1: "Auto-format every file Claude edits with a PostToolUse hook",
     desc: "Working PostToolUse hook config that runs Prettier (or any formatter) on the file Claude just edited, plus the common reasons it doesn't fire on Windows.",
-    related: ["hooks-not-firing", "hooks-wrong-structure", "hook-matcher-case-sensitive", "hook-relative-path"],
+    related: ["claude-code-hooks-examples", "hooks-not-firing", "hooks-wrong-structure", "hook-matcher-case-sensitive", "hook-relative-path"],
     html: `<p>Hooks get the tool call as JSON on <b>stdin</b>. For <code>Edit</code> and <code>Write</code> the edited path is <code>tool_input.file_path</code>, so a <code>PostToolUse</code> hook can format exactly that file. This is the pattern from the official hooks guide:</p>
 ${pre(`{
   "hooks": {
@@ -377,7 +377,7 @@ ${pre(`"command": "node \\"$CLAUDE_PROJECT_DIR/.claude/hooks/format.js\\""`)}
     title: "Claude Code PreToolUse hook: block or allow with permissionDecision (JSON output)",
     h1: "PreToolUse hook not blocking? Use `permissionDecision`, not `decision`",
     desc: "How a Claude Code PreToolUse hook denies, asks or allows a tool call: hookSpecificOutput.permissionDecision, exit code 2 vs 1, stderr reasons, and why extra stdout breaks the JSON.",
-    related: ["deny-rules-shell-bypass", "hooks-not-firing", "hook-matcher-case-sensitive"],
+    related: ["claude-code-hooks-examples", "deny-rules-shell-bypass", "hooks-not-firing", "hook-matcher-case-sensitive"],
     html: `<p>A <code>PreToolUse</code> hook can stop a tool call in two ways: <b>exit code 2</b> (stderr becomes the reason), or <b>exit 0 with a JSON object</b> on stdout. The current JSON shape is:</p>
 ${pre(`{
   "hookSpecificOutput": {
@@ -428,7 +428,7 @@ ${pre(`"PreToolUse": [
     title: "Claude Code Stop hook keeps Claude running forever? Check stop_hook_active",
     h1: "Stop hook loop: Claude never finishes because your hook keeps blocking",
     desc: "A Claude Code Stop hook that blocks (exit 2 or decision: block) sends Claude back to work. If the condition never resolves, it loops. Use stop_hook_active, an attempt counter, and a tested 'tests must pass' example.",
-    related: ["pretooluse-hook-permissiondecision", "hooks-not-firing", "run-claude-code-unattended", "hook-timeout-seconds"],
+    related: ["claude-code-hooks-examples", "pretooluse-hook-permissiondecision", "hooks-not-firing", "run-claude-code-unattended", "hook-timeout-seconds"],
     html: `<p>A <code>Stop</code> hook runs when Claude is about to end its turn. If it <b>blocks</b> — exit code 2 (stderr is the reason) or exit 0 with <code>{"decision": "block", "reason": "..."}</code> — Claude does not stop; it receives the reason and keeps working. That is great for "don't finish until the tests pass", and a trap when the condition can never become true (flaky test, missing tool, a check Claude can't fix).</p>
 <h2>The guard: <code>stop_hook_active</code></h2>
 <p>The hook input includes <code>stop_hook_active</code>. It is <code>true</code> when Claude is <i>already continuing because a Stop hook blocked</i>. The official advice is to check it (or inspect the transcript) so you don't block on a condition that will never resolve. Simplest rule: if it's <code>true</code>, let Claude stop.</p>
@@ -511,7 +511,7 @@ ${pre(`{
     title: "Claude Code UserPromptSubmit hook: add context or block a prompt (tested example)",
     h1: "UserPromptSubmit hook: inject context into every prompt, or block one",
     desc: "How a Claude Code UserPromptSubmit hook adds context (plain stdout or additionalContext) or blocks a prompt (exit 2 or decision: block). Includes a tested Python hook that stops pasted API keys and adds the git branch.",
-    related: ["stop-hook-infinite-loop", "pretooluse-hook-permissiondecision", "hooks-not-firing", "hooks-windows-git-bash-powershell"],
+    related: ["claude-code-hooks-examples", "stop-hook-infinite-loop", "pretooluse-hook-permissiondecision", "hooks-not-firing", "hooks-windows-git-bash-powershell"],
     html: `<p><code>UserPromptSubmit</code> runs when you submit a prompt, <b>before Claude sees it</b>. The hook gets JSON on stdin with the prompt text in the <code>prompt</code> field (plus <code>session_id</code>, <code>cwd</code>, <code>hook_event_name</code> and the other common fields). It can do two useful things: <b>add context</b> for Claude, or <b>block</b> the prompt.</p>
 <h2>Add context</h2>
 <ul>
@@ -566,6 +566,41 @@ ${pre(`{
       ["How do I add context to every prompt in Claude Code?", "Use a UserPromptSubmit hook. On exit 0, plain stdout is added as context, or print {\"hookSpecificOutput\": {\"hookEventName\": \"UserPromptSubmit\", \"additionalContext\": \"...\"}}."],
       ["How do I block a prompt with a Claude Code hook?", "In a UserPromptSubmit hook, exit with code 2 (stderr is shown to the user) or print {\"decision\": \"block\", \"reason\": \"...\"} and exit 0. The reason is shown to the user, not added to Claude's context."],
       ["Does UserPromptSubmit support a matcher?", "No. It fires on every prompt and a matcher field is silently ignored; filter on the prompt field inside your script."],
+    ],
+  },
+  {
+    slug: "claude-code-hooks-examples",
+    title: "Claude Code hooks examples: 4 tested recipes (PreToolUse, PostToolUse, Stop, UserPromptSubmit)",
+    h1: "Claude Code hooks examples: 4 tested, copy-paste recipes",
+    desc: "Working Claude Code hook examples with tests: block rm -rf (PreToolUse), auto-format on edit (PostToolUse), don't stop until tests pass (Stop), block pasted secrets (UserPromptSubmit). Which events can block and how.",
+    related: ["pretooluse-hook-permissiondecision", "posttooluse-format-on-save", "stop-hook-infinite-loop", "userpromptsubmit-hook-add-context-block-prompt", "hooks-not-firing", "hooks-windows-git-bash-powershell"],
+    html: `<p>Each recipe below has its own guide with the full script, the <code>settings.json</code> snippet and the gotchas. The scripts for the PreToolUse, Stop and UserPromptSubmit recipes are extracted from the published pages and run by a test script in the <a href="https://github.com/curpowsto/claude-settings-doctor">public repo</a> on every update.</p>
+<h2>The recipes</h2>
+<ul class="rel">
+<li><a href="../pretooluse-hook-permissiondecision/"><b>PreToolUse</b>: deny <code>rm -rf</code> before it runs</a> — prints <code>permissionDecision: "deny"</code> with a reason; harmless commands pass through.</li>
+<li><a href="../posttooluse-format-on-save/"><b>PostToolUse</b>: run Prettier on every file Claude edits</a> — reads <code>tool_input.file_path</code>; includes a no-<code>jq</code> Node version for Windows.</li>
+<li><a href="../stop-hook-infinite-loop/"><b>Stop</b>: don't finish until tests pass</a> — blocks once, then respects <code>stop_hook_active</code> so it can't loop forever.</li>
+<li><a href="../userpromptsubmit-hook-add-context-block-prompt/"><b>UserPromptSubmit</b>: block pasted API keys, add the git branch</a> — <code>decision: "block"</code> plus <code>additionalContext</code>.</li>
+</ul>
+<h2>Which event can stop what?</h2>
+<table>
+<tr><th>Event</th><th>When</th><th>Blocking effect</th></tr>
+<tr><td><code>PreToolUse</code></td><td>before a tool call</td><td>exit 2, or <code>permissionDecision: "deny"</code> &rarr; the tool call doesn't run</td></tr>
+<tr><td><code>PostToolUse</code></td><td>after a tool succeeded</td><td>can't undo the call; feedback goes back to Claude</td></tr>
+<tr><td><code>Stop</code></td><td>Claude is about to end its turn</td><td>exit 2, or <code>decision: "block"</code> &rarr; Claude keeps working</td></tr>
+<tr><td><code>UserPromptSubmit</code></td><td>you submit a prompt</td><td>exit 2, or <code>decision: "block"</code> &rarr; prompt never reaches Claude</td></tr>
+</table>
+<p>Exit code 1 (or any code other than 0 and 2) is a <b>non-blocking</b> error for these events — a common reason a "guard" hook silently lets everything through.</p>
+<h2>Three mistakes that break every recipe</h2>
+<ul>
+<li><b>Wrong nesting:</b> each matcher group needs its own inner <code>"hooks": [ ... ]</code> array — see <a href="../hooks-wrong-structure/">hooks structure</a>.</li>
+<li><b>Relative script paths:</b> use <code>"$CLAUDE_PROJECT_DIR/.claude/hooks/..."</code> — see <a href="../hook-relative-path/">relative paths</a>.</li>
+<li><b>Case-sensitive matchers:</b> <code>bash</code> matches nothing, <code>Bash</code> does — see <a href="../hook-matcher-case-sensitive/">matcher case</a>.</li>
+</ul>
+<p>Paste your config into the <a href="../../">Settings Doctor</a> to catch these before you wonder why a hook never fired.</p>`,
+    faq: [
+      ["Which Claude Code hooks can block an action?", "PreToolUse can stop a tool call (exit 2 or permissionDecision deny), Stop can keep Claude working (exit 2 or decision block), and UserPromptSubmit can block a prompt (exit 2 or decision block). PostToolUse runs after the tool already succeeded and cannot undo it."],
+      ["Why does my Claude Code guard hook let everything through?", "Usually because it exits with code 1. Only exit code 2 (or the JSON decision fields with exit 0) blocks; other non-zero codes are treated as non-blocking errors."],
     ],
   },
 ];

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude Code hooks examples: 4 tested recipes (PreToolUse, PostToolUse, Stop, UserPromptSubmit)</title>
+<meta name="description" content="Working Claude Code hook examples with tests: block rm -rf (PreToolUse), auto-format on edit (PostToolUse), don't stop until tests pass (Stop), block pasted secrets (UserPromptSubmit). Which events can block and how.">
+<link rel="canonical" href="https://curpowsto.github.io/claude-settings-doctor/fix/claude-code-hooks-examples/">
+<meta property="og:title" content="Claude Code hooks examples: 4 tested recipes (PreToolUse, PostToolUse, Stop, UserPromptSubmit)">
+<meta property="og:description" content="Working Claude Code hook examples with tests: block rm -rf (PreToolUse), auto-format on edit (PostToolUse), don't stop until tests pass (Stop), block pasted secrets (UserPromptSubmit). Which events can block and how.">
+<meta property="og:type" content="article">
+<style>:root{--bg:#0f1115;--fg:#e6e6e6;--mut:#9aa0a6;--card:#171a21;--bd:#2a2f3a;--acc:#d97757}
+*{box-sizing:border-box}body{margin:0;font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:780px;margin:0 auto;padding:24px 16px 64px}h1{font-size:1.6rem;line-height:1.3}h2{font-size:1.15rem;margin-top:1.8em}
+a{color:var(--acc)}code{background:#232833;padding:1px 4px;border-radius:3px;font-size:.92em}
+pre{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:12px;overflow:auto;font:13px/1.5 ui-monospace,Consolas,monospace}
+pre code{background:none;padding:0}.cta{display:inline-block;background:var(--acc);color:#fff;padding:10px 16px;border-radius:8px;font-weight:600;text-decoration:none;margin:8px 0}
+.box{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px 16px;margin-top:24px}nav{font-size:.9rem;color:var(--mut)}footer{color:var(--mut);font-size:.85rem;margin-top:48px}
+ul.rel li{margin:4px 0}table{border-collapse:collapse;width:100%;font-size:.92rem}th,td{border:1px solid var(--bd);padding:6px 8px;text-align:left;vertical-align:top}</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Which Claude Code hooks can block an action?","acceptedAnswer":{"@type":"Answer","text":"PreToolUse can stop a tool call (exit 2 or permissionDecision deny), Stop can keep Claude working (exit 2 or decision block), and UserPromptSubmit can block a prompt (exit 2 or decision block). PostToolUse runs after the tool already succeeded and cannot undo it."}},{"@type":"Question","name":"Why does my Claude Code guard hook let everything through?","acceptedAnswer":{"@type":"Answer","text":"Usually because it exits with code 1. Only exit code 2 (or the JSON decision fields with exit 0) blocks; other non-zero codes are treated as non-blocking errors."}}]}</script>
+</head>
+<body>
+<main>
+<nav><a href="https://curpowsto.github.io/claude-settings-doctor/">Claude Code Settings Doctor</a> › <a href="https://curpowsto.github.io/claude-settings-doctor/fix/">Fixes</a></nav>
+<h1>Claude Code hooks examples: 4 tested, copy-paste recipes</h1>
+<p>Each recipe below has its own guide with the full script, the <code>settings.json</code> snippet and the gotchas. The scripts for the PreToolUse, Stop and UserPromptSubmit recipes are extracted from the published pages and run by a test script in the <a href="https://github.com/curpowsto/claude-settings-doctor">public repo</a> on every update.</p>
+<h2>The recipes</h2>
+<ul class="rel">
+<li><a href="../pretooluse-hook-permissiondecision/"><b>PreToolUse</b>: deny <code>rm -rf</code> before it runs</a> — prints <code>permissionDecision: "deny"</code> with a reason; harmless commands pass through.</li>
+<li><a href="../posttooluse-format-on-save/"><b>PostToolUse</b>: run Prettier on every file Claude edits</a> — reads <code>tool_input.file_path</code>; includes a no-<code>jq</code> Node version for Windows.</li>
+<li><a href="../stop-hook-infinite-loop/"><b>Stop</b>: don't finish until tests pass</a> — blocks once, then respects <code>stop_hook_active</code> so it can't loop forever.</li>
+<li><a href="../userpromptsubmit-hook-add-context-block-prompt/"><b>UserPromptSubmit</b>: block pasted API keys, add the git branch</a> — <code>decision: "block"</code> plus <code>additionalContext</code>.</li>
+</ul>
+<h2>Which event can stop what?</h2>
+<table>
+<tr><th>Event</th><th>When</th><th>Blocking effect</th></tr>
+<tr><td><code>PreToolUse</code></td><td>before a tool call</td><td>exit 2, or <code>permissionDecision: "deny"</code> &rarr; the tool call doesn't run</td></tr>
+<tr><td><code>PostToolUse</code></td><td>after a tool succeeded</td><td>can't undo the call; feedback goes back to Claude</td></tr>
+<tr><td><code>Stop</code></td><td>Claude is about to end its turn</td><td>exit 2, or <code>decision: "block"</code> &rarr; Claude keeps working</td></tr>
+<tr><td><code>UserPromptSubmit</code></td><td>you submit a prompt</td><td>exit 2, or <code>decision: "block"</code> &rarr; prompt never reaches Claude</td></tr>
+</table>
+<p>Exit code 1 (or any code other than 0 and 2) is a <b>non-blocking</b> error for these events — a common reason a "guard" hook silently lets everything through.</p>
+<h2>Three mistakes that break every recipe</h2>
+<ul>
+<li><b>Wrong nesting:</b> each matcher group needs its own inner <code>"hooks": [ ... ]</code> array — see <a href="../hooks-wrong-structure/">hooks structure</a>.</li>
+<li><b>Relative script paths:</b> use <code>"$CLAUDE_PROJECT_DIR/.claude/hooks/..."</code> — see <a href="../hook-relative-path/">relative paths</a>.</li>
+<li><b>Case-sensitive matchers:</b> <code>bash</code> matches nothing, <code>Bash</code> does — see <a href="../hook-matcher-case-sensitive/">matcher case</a>.</li>
+</ul>
+<p>Paste your config into the <a href="../../">Settings Doctor</a> to catch these before you wonder why a hook never fired.</p>
+<h2>Related fixes</h2><ul class="rel"><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/hooks-not-firing/">Claude Code hooks not firing — an 8-point checklist</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/posttooluse-format-on-save/">Auto-format every file Claude edits with a PostToolUse hook</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/pretooluse-hook-permissiondecision/">PreToolUse hook not blocking? Use `permissionDecision`, not `decision`</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/stop-hook-infinite-loop/">Stop hook loop: Claude never finishes because your hook keeps blocking</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/hooks-windows-git-bash-powershell/">Claude Code hook works on Mac/Linux but fails on Windows</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/userpromptsubmit-hook-add-context-block-prompt/">UserPromptSubmit hook: inject context into every prompt, or block one</a></li></ul>
+<div class="box"><strong>Check your whole file in 2 seconds.</strong> The free <a href="https://curpowsto.github.io/claude-settings-doctor/">Settings Doctor</a> runs in your browser (nothing is uploaded) and flags this and ~30 other mistakes with line numbers.<br><a class="cta" href="https://curpowsto.github.io/claude-settings-doctor/">Open the Settings Doctor →</a></div>
+<div class="box"><strong>Running Claude Code unattended?</strong> The <em>Guardrail Kit</em> packages a tested setup: heartbeat loop (PowerShell + bash), budget circuit-breaker Stop hook, protected-paths PreToolUse hook, state.json memory and a hardened settings.json. <a class="cta" href="https://3831154629179.gumroad.com/l/kubetz" rel="noopener">Get the Guardrail Kit ($9) →</a></div>
+<footer>Unofficial community guide, not affiliated with Anthropic. Verify against the <a href="https://code.claude.com/docs/en/settings" rel="nofollow">official settings docs</a>, <a href="https://code.claude.com/docs/en/permissions" rel="nofollow">permissions docs</a> and <a href="https://code.claude.com/docs/en/hooks" rel="nofollow">hooks docs</a>. Last reviewed 2026-12-03. <a href="https://github.com/curpowsto/claude-settings-doctor">Source &amp; corrections</a>.</footer>
+</main>
+</body>
+</html>
