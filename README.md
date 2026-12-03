@@ -9,7 +9,7 @@ Free, browser-only linter for Claude Code `settings.json` (nothing is uploaded).
 - **Permission rules that do nothing** — `Write(path)` rules (path rules for file tools are written as `Edit(path)`), duplicates, rules in both allow and deny, invalid `defaultMode`, `Bash` allowed with no deny guard, risky Bash wildcards (`Bash(git * main)`, `Bash(ls*)`, `:*` mid-pattern, `Bash(command:...)`).
 - **Secrets** in committed `env`.
 
-Plus a **permission rule tester** (deny → ask → allow; Bash wildcards and compound commands like `a && b` handled as documented — [guide](https://curpowsto.github.io/claude-settings-doctor/fix/claude-code-bash-permission-wildcards/)), MCP rule checks (`mcp__server__*`, skipped allow globs, `mcpServers` in the wrong file — [MCP not loading guide](https://curpowsto.github.io/claude-settings-doctor/fix/claude-code-mcp-server-not-loading/)) and [troubleshooting guides](https://curpowsto.github.io/claude-settings-doctor/fix/).
+Plus a **permission rule tester** (deny → ask → allow; Bash wildcards and compound commands like `a && b` handled as documented — [guide](https://curpowsto.github.io/claude-settings-doctor/fix/claude-code-bash-permission-wildcards/)), MCP rule checks (`mcp__server__*`, skipped allow globs, `mcpServers` in the wrong file), a **`.mcp.json` checker** (paste it in, auto-detected: `url` without `type`, unknown transport types, missing `command`, `${CLAUDE_PROJECT_DIR}` without default, hard-coded tokens — [MCP not loading guide](https://curpowsto.github.io/claude-settings-doctor/fix/claude-code-mcp-server-not-loading/)) and [troubleshooting guides](https://curpowsto.github.io/claude-settings-doctor/fix/).
 
 ## Free guardrails for unattended runs
 

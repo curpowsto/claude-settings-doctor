@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Claude Code Settings Doctor — validate settings.json, hooks &amp; permission rules</title>
-<meta name="description" content="Free, browser-only linter for Claude Code .claude/settings.json. Finds why hooks aren't firing, broken JSON (BOM, trailing commas, comments), misspelled hook events, duplicate or conflicting allow/deny rules, and tests which permission rule wins.">
+<meta name="description" content="Free, browser-only linter for Claude Code .claude/settings.json. Finds why hooks aren't firing, broken JSON (BOM, trailing commas, comments), misspelled hook events, duplicate or conflicting allow/deny rules, tests which permission rule wins, and validates .mcp.json MCP server entries.">
 <link rel="canonical" href="https://curpowsto.github.io/claude-settings-doctor/">
 <style>
 :root{--bg:#0f1115;--fg:#e6e6e6;--mut:#9aa0a6;--card:#171a21;--bd:#2a2f3a;--err:#ff6b6b;--warn:#ffb84d;--info:#6bb8ff;--ok:#4cd685;--acc:#d97757}
@@ -22,10 +22,10 @@ button.sec{background:var(--bd)}.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{
 <body>
 <main>
 <h1>Claude Code Settings Doctor</h1>
-<p class="lead">Paste your <code>.claude/settings.json</code> (or <code>~/.claude/settings.json</code>, <code>settings.local.json</code>). Everything runs in your browser — nothing is uploaded.</p>
+<p class="lead">Paste your <code>.claude/settings.json</code> (or <code>~/.claude/settings.json</code>, <code>settings.local.json</code>) — or a project <code>.mcp.json</code>, which is detected automatically. Everything runs in your browser — nothing is uploaded.</p>
 
 <textarea id="src" spellcheck="false" placeholder='{ "permissions": { "allow": ["Bash(npm run test:*)"] }, "hooks": { ... } }'></textarea>
-<button id="go">Check settings</button><button class="sec" id="ex">Load broken example</button><button class="sec" id="file">Open file…</button>
+<button id="go">Check settings</button><button class="sec" id="ex">Load broken example</button><button class="sec" id="exm">Load broken .mcp.json</button><button class="sec" id="file">Open file…</button>
 <input type="file" id="fi" accept=".json,application/json" hidden>
 <div id="out" aria-live="polite"></div>
 
@@ -43,6 +43,8 @@ button.sec{background:var(--bd)}.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{
 <li><b>Broken JSON</b> — UTF-8 BOM (common after PowerShell <code>Set-Content</code>/<code>Out-File</code>), trailing commas, comments, single quotes, with line numbers. An unparseable file silently disables every hook and deny rule in it.</li>
 <li><b>Hooks that never fire</b> — misspelled or wrong-case event names (<code>PretoolUse</code>), events placed at the root instead of under <code>hooks</code>, missing <code>hooks: [...]</code> wrapper, lowercase matchers (<code>bash</code>), invalid matcher regex, relative script paths, timeouts given in milliseconds, <code>disableAllHooks</code>.</li>
 <li><b>Permission rules</b> — duplicates, rules in both allow and deny, unparseable rules, invalid <code>defaultMode</code>, <code>Bash</code> allowed with no deny guard, <code>Write(path)</code> rules that silently match nothing (use <code>Edit(path)</code>).</li>
+<li><b>MCP</b> — <code>mcpServers</code> in the wrong file, <code>mcp__</code> rules that are silently skipped (parentheses, unanchored allow globs), malformed <code>enabledMcpjsonServers</code>.</li>
+<li><b><code>.mcp.json</code></b> — remote servers with <code>url</code> but no <code>type</code> (read as stdio and skipped), unknown <code>type</code> values, stdio entries without <code>command</code>, <code>args</code>/<code>env</code> that aren't strings, <code>${CLAUDE_PROJECT_DIR}</code> without a default, hard-coded tokens instead of <code>${VAR}</code>, slow <code>npx</code> starts.</li>
 <li><b>Secrets</b> — API keys or tokens stored in committed <code>env</code>.</li>
 </ul>
 <p><a href="fix/">Troubleshooting guides: hooks not firing, Write() rules ignored, BOM errors →</a></p>
@@ -55,6 +57,7 @@ button.sec{background:var(--bd)}.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{
   var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})};
   var md=function(s){return esc(s).replace(/`([^`]+)`/g,"<code>$1</code>")};
   var FIX={bom:"settings-json-bom",comment:"trailing-comma-comments","trailing-comma":"trailing-comma-comments","single-quote":"trailing-comma-comments","json-parse":"trailing-comma-comments","write-rule-noop":"write-permission-rule-ignored","conflicting-rule":"permission-rule-precedence","matcher-case":"hook-matcher-case-sensitive","matcher-regex":"hook-matcher-case-sensitive","bad-timeout":"hook-timeout-seconds","long-timeout":"hook-timeout-seconds","relative-command":"hook-relative-path","unquoted-space-path":"hook-relative-path","missing-hooks-wrapper":"hooks-wrong-structure","hooks-array-missing":"hooks-wrong-structure","hook-groups-not-array":"hooks-wrong-structure","hooks-type":"hooks-wrong-structure","unknown-hook-event":"hooks-not-firing","hooks-disabled":"hooks-not-firing"};
+  ["mcp-servers-in-settings","mcp-rule-parens","allow-unanchored-glob","mcpjson-list-type","mcp-enable-all-type","mcpjson-enabled-and-disabled","mcp-url-no-type","mcp-bad-type","mcp-no-command","mcp-no-url","mcp-project-dir-no-default","mcp-npx-slow","mcp-json-mode"].forEach(function(c){FIX[c]="claude-code-mcp-server-not-loading"});
   var last=null;
   function run(){
     var r=SettingsDoctor.lint($("src").value);last=r.settings;
@@ -65,10 +68,12 @@ button.sec{background:var(--bd)}.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{
   }
   $("go").onclick=run;
   $("ex").onclick=function(){$("src").value='﻿{\n  "permissions": {\n    "allow": ["Bash", "Read", "Read"],\n    "deny": ["Edit(.claude/settings.json)"],\n    "defaultMode": "auto"\n  },\n  "hooks": {\n    "PretoolUse": [\n      { "matcher": "bash", "type": "command", "command": "./guard.sh" }\n    ],\n    "Stop": [ { "hooks": [ { "type": "command", "command": "python hooks/budget.py", "timeout": 30000 } ] } ]\n  }\n}';run()};
+  $("exm").onclick=function(){$("src").value='{\n  "mcpServers": {\n    "notion": { "url": "https://mcp.notion.com/mcp" },\n    "github": { "type": "streamable", "url": "https://api.githubcopilot.com/mcp/",\n                "headers": { "Authorization": "Bearer ghp_1234567890abcdef" } },\n    "files": { "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/mcp/server.js"] },\n    "memory": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-memory"], "env": { "DEBUG": true } }\n  }\n}';run()};
   $("file").onclick=function(){$("fi").click()};
   $("fi").onchange=function(){var f=this.files[0];if(!f)return;f.text().then(function(t){$("src").value=t;run()})};
   $("tst").onclick=function(){
     if(!last){run()}
+    if(last&&last.mcpServers&&Object.keys(last).length===1){$("tout").innerHTML='<div class="iss warning">That looks like a .mcp.json — permission rules live in settings.json. Paste your settings file above to test rules.</div>';return}
     if(!last){$("tout").innerHTML='<div class="iss error">Fix the JSON errors above first.</div>';return}
     var d=SettingsDoctor.testPermission(last,$("tool").value.trim(),$("arg").value);
     $("tout").innerHTML='<div class="iss '+(d.decision==="deny"?"error":d.decision==="allow"?"info":"warning")+'"><b>'+esc(d.decision)+"</b>"+(d.rule?" — matched <code>"+esc(d.rule)+"</code>":"")+"</div>";

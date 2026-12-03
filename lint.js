@@ -291,6 +291,48 @@
     });
   }
 
+  var MCP_TYPES = ["stdio", "http", "sse", "ws", "streamable-http"];
+  function isStrMap(o) { return o && typeof o === "object" && !Array.isArray(o) && Object.keys(o).every(function (k) { return typeof o[k] === "string"; }); }
+  /** Lints a project .mcp.json ({ "mcpServers": { name: entry } }). Rules follow code.claude.com/docs/en/mcp. */
+  function lintMcpJson(cfg, out) {
+    var servers = cfg.mcpServers;
+    if (!servers || typeof servers !== "object" || Array.isArray(servers)) { out.push(issue("error", "mcp-servers-type", "`mcpServers` must be an object keyed by server name.", "e.g. { \"mcpServers\": { \"memory\": { \"command\": \"npx\", \"args\": [\"-y\", \"@modelcontextprotocol/server-memory\"] } } }")); return; }
+    var names = Object.keys(servers);
+    if (!names.length) out.push(issue("info", "mcp-no-servers", "`mcpServers` is empty — no servers will load."));
+    names.forEach(function (n) {
+      var e = servers[n], S = "Server `" + n + "`";
+      if (!e || typeof e !== "object" || Array.isArray(e)) { out.push(issue("error", "mcp-entry-type", S + " must be an object.")); return; }
+      var badType = false;
+      var t = e.type;
+      if (t !== undefined && (typeof t !== "string" || MCP_TYPES.indexOf(t) < 0)) {
+        if (t === "sdk") out.push(issue("warning", "mcp-type-sdk", S + " has type `sdk`, which is reserved for SDK hosts and skipped in .mcp.json."));
+        else { var sg = typeof t === "string" ? closest(t.toLowerCase(), MCP_TYPES) : null; out.push(issue("error", "mcp-bad-type", S + " has unknown type `" + t + "`.", (sg ? "Did you mean `" + sg + "`? " : "") + "Valid types: stdio, http, sse, ws (`streamable-http` is an alias for http).")); }
+        badType = true;
+      }
+      var remote = t === "http" || t === "sse" || t === "ws" || t === "streamable-http";
+      if (badType) { /* transport unknown: skip transport checks */ } else if (!remote) {
+        if (e.url !== undefined && t === undefined) { out.push(issue("error", "mcp-url-no-type", S + " has `url` but no `type`, so it is read as a stdio server and skipped with a configuration error.", "Add \"type\": \"http\" (or \"sse\" / \"ws\").")); return; }
+        if (typeof e.command !== "string" || !e.command.trim()) out.push(issue("error", "mcp-no-command", S + " is a stdio server (no `type` or `type: stdio`) but has no `command`.", "Add \"command\" (the executable) and \"args\" (its arguments), or set \"type\": \"http\" with a \"url\" for a remote server."));
+        if (e.args !== undefined && (!Array.isArray(e.args) || e.args.some(function (a) { return typeof a !== "string"; }))) out.push(issue("error", "mcp-args-type", S + ": `args` must be an array of strings.", "e.g. \"args\": [\"-y\", \"@modelcontextprotocol/server-memory\"]"));
+        if (e.env !== undefined && !isStrMap(e.env)) out.push(issue("error", "mcp-env-type", S + ": `env` must be an object of string values.", "Numbers and booleans must be quoted, e.g. \"PORT\": \"3000\"."));
+        var cmdArgs = [e.command].concat(Array.isArray(e.args) ? e.args : []).filter(function (x) { return typeof x === "string"; }).join(" ");
+        if (/\$\{CLAUDE_PROJECT_DIR\}/.test(cmdArgs)) out.push(issue("warning", "mcp-project-dir-no-default", S + " uses `${CLAUDE_PROJECT_DIR}` without a default in command/args.", "In .mcp.json this variable needs a default: write `${CLAUDE_PROJECT_DIR:-.}`. Unset variables stay as literal `${VAR}` text."));
+        if (e.command === "npx") out.push(issue("info", "mcp-npx-slow", S + " starts via `npx`, which can be slow on first run.", "If it fails to connect, install the package and point `command` at the installed program, or raise the startup timeout: `MCP_TIMEOUT=10000 claude`."));
+      } else {
+        if (typeof e.url !== "string" || !/^(https?|wss?):\/\//.test(e.url.replace(/^\$\{[^}]+\}/, "http://"))) out.push(issue("error", "mcp-no-url", S + " has type `" + t + "` but no valid `url`.", "Add \"url\": \"https://…\" (ws servers use wss://)."));
+        if (e.headers !== undefined && !isStrMap(e.headers)) out.push(issue("error", "mcp-headers-type", S + ": `headers` must be an object of string values.", "e.g. \"headers\": { \"Authorization\": \"Bearer ${API_TOKEN}\" }"));
+        if (e.command !== undefined) out.push(issue("warning", "mcp-remote-with-command", S + " has type `" + t + "` and also a `command`; the command is not used for remote servers."));
+      }
+      [["env", e.env], ["headers", e.headers]].forEach(function (p) {
+        if (!isStrMap(p[1])) return;
+        Object.keys(p[1]).forEach(function (k) {
+          var v = p[1][k];
+          if (v.indexOf("${") < 0 && (/(KEY|TOKEN|SECRET|PASSWORD|AUTHORIZATION)/i.test(k) && v.length > 12)) out.push(issue("warning", "mcp-secret-literal", S + ": `" + p[0] + "." + k + "` looks like a hard-coded secret in .mcp.json (usually committed).", "Use environment-variable expansion instead, e.g. \"" + k + "\": \"" + (/auth/i.test(k) ? "Bearer " : "") + "${" + (/auth/i.test(k) ? "API_TOKEN" : k) + "}\", and export the value in your shell."));
+        });
+      });
+    });
+  }
+
   function lint(text) {
     var out = [];
     if (typeof text !== "string" || !text.trim()) return { ok: false, issues: [issue("error", "empty", "Input is empty.")], settings: null };
@@ -308,6 +350,12 @@
     if (typeof settings !== "object" || settings === null || Array.isArray(settings)) {
       out.push(issue("error", "root-type", "Root must be a JSON object."));
       return finish(out, null);
+    }
+    var rootKeys = Object.keys(settings).filter(function (k) { return k !== "$schema"; });
+    if (rootKeys.length === 1 && rootKeys[0] === "mcpServers") {
+      out.push(issue("info", "mcp-json-mode", "Detected a .mcp.json file (only `mcpServers` at the root) — checked as MCP server config.", "Keep it at the project root next to .git, not inside .claude/."));
+      lintMcpJson(settings, out);
+      return finish(out, settings, "mcp.json");
     }
     Object.keys(settings).forEach(function (k) {
       if (KNOWN_TOP_KEYS.indexOf(k) < 0) {
@@ -342,10 +390,10 @@
     return finish(out, settings);
   }
 
-  function finish(out, settings) {
+  function finish(out, settings, kind) {
     var rank = { error: 0, warning: 1, info: 2 };
     out.sort(function (a, b) { return rank[a.level] - rank[b.level]; });
-    return { ok: !out.some(function (i) { return i.level === "error"; }), issues: out, settings: settings };
+    return { ok: !out.some(function (i) { return i.level === "error"; }), issues: out, settings: settings, kind: kind || "settings" };
   }
 
   return { lint: lint, testPermission: testPermission, ruleMatches: ruleMatches, HOOK_EVENTS: HOOK_EVENTS };

@@ -123,6 +123,25 @@ t("mcp lints", () => {
   const ok = D.lint(JSON.stringify({ enabledMcpjsonServers: ["github"], allowedMcpServers: [{ serverName: "github" }], permissions: { allow: ["mcp__github__get_*", "mcp__memory"], deny: ["mcp__*"] } }));
   assert.ok(!ok.issues.some((i) => /mcp|unknown-key|glob/.test(i.code)), ok.issues.map((i) => i.code).join());
 });
+t(".mcp.json mode", () => {
+  const good = D.lint(JSON.stringify({ mcpServers: {
+    notion: { type: "http", url: "https://mcp.notion.com/mcp", headers: { Authorization: "Bearer ${NOTION_TOKEN}" } },
+    local: { type: "stdio", command: "/usr/local/bin/srv", args: ["--root", "${CLAUDE_PROJECT_DIR:-.}"], env: { API_KEY: "${API_KEY}" } },
+    ws: { type: "ws", url: "wss://x.example/mcp" }, alias: { type: "streamable-http", url: "${BASE_URL}/mcp" } } }));
+  assert.strictEqual(good.kind, "mcp.json");
+  assert.deepStrictEqual(good.issues.map((i) => i.code), ["mcp-json-mode"]);
+  const bad = D.lint(JSON.stringify({ mcpServers: {
+    a: { url: "https://x/mcp" }, b: { type: "htpp", url: "https://x" }, c: { args: ["x"] }, d: { type: "http" },
+    e: { command: "npx", args: "-y pkg", env: { PORT: 3000 } }, f: { command: "node", args: ["${CLAUDE_PROJECT_DIR}/s.js"] },
+    g: { type: "http", url: "https://x", headers: { Authorization: "Bearer sk-live-abcdef123456" } }, h: { type: "sdk" }, i: "x" } }));
+  const c = bad.issues.map((i) => i.code);
+  ["mcp-url-no-type", "mcp-bad-type", "mcp-no-command", "mcp-no-url", "mcp-args-type", "mcp-env-type", "mcp-npx-slow", "mcp-project-dir-no-default", "mcp-secret-literal", "mcp-type-sdk", "mcp-entry-type"].forEach((k) => assert.ok(c.includes(k), k));
+  assert.ok(/http/.test(bad.issues.find((i) => i.code === "mcp-bad-type").fix));
+  assert.strictEqual(bad.ok, false);
+  // settings.json with mcpServers + other keys is still linted as settings
+  assert.strictEqual(D.lint(JSON.stringify({ mcpServers: {}, permissions: {} })).kind, "settings");
+  assert.ok(D.lint(JSON.stringify({ mcpServers: [] })).issues.some((i) => i.code === "mcp-servers-type"));
+});
 t("dogfood: this workspace's settings.json", () => {
   const p = path.join(__dirname, "..", "..", ".claude", "settings.json");
   if (!fs.existsSync(p)) return;
