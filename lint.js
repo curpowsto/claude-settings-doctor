@@ -12,7 +12,8 @@
     "awsAuthRefresh", "awsCredentialExport", "disableAllHooks", "spinnerTipsEnabled",
     "alwaysThinkingEnabled", "enabledPlugins", "extraKnownMarketplaces", "sandbox",
     "companyAnnouncements", "otelHeadersHelper", "respectGitignore", "attribution",
-    "language", "fileSuggestion", "allowManagedHooksOnly", "theme", "autoUpdates"
+    "language", "fileSuggestion", "allowManagedHooksOnly", "theme", "autoUpdates",
+    "allowedMcpServers", "deniedMcpServers", "managedMcpServers", "allowManagedMcpServersOnly"
   ];
   var KNOWN_PERMISSION_KEYS = ["allow", "deny", "ask", "defaultMode", "additionalDirectories", "disableBypassPermissionsMode"];
   var DEFAULT_MODES = ["default", "acceptEdits", "plan", "auto", "bypassPermissions", "dontAsk", "manual"];
@@ -92,7 +93,7 @@
   }
 
   function parseRule(rule) {
-    var m = /^([A-Za-z0-9_.\-]+|mcp__[^()]+)(?:\((.*)\))?$/.exec(rule);
+    var m = /^([A-Za-z0-9_.\-*]+|mcp__[^()]+)(?:\((.*)\))?$/.exec(rule);
     if (!m) return null;
     return { tool: m[1], spec: m[2] === undefined ? null : m[2] };
   }
@@ -126,9 +127,25 @@
     return new RegExp("^" + re + "$");
   }
 
+  /** Allow rules only accept tool-name globs after a literal `mcp__<server>__` prefix; `*`, `B*`, `mcp__*` are skipped (docs: permissions > Tool name wildcards). */
+  function isUnanchoredAllowGlob(rule) {
+    var r = parseRule(rule);
+    if (!r || r.tool.indexOf("*") < 0) return false;
+    if (r.tool.indexOf("mcp__") !== 0) return true;
+    var rest = r.tool.slice(5), cut = rest.indexOf("__");
+    return cut <= 0 || rest.slice(0, cut).indexOf("*") >= 0;
+  }
+
   function ruleMatches(rule, tool, arg) {
     var r = parseRule(rule);
     if (!r) return false;
+    // mcp__ rules with parentheses are skipped when the settings file loads.
+    if (r.tool.indexOf("mcp__") === 0 && r.spec !== null) return false;
+    if (r.tool.indexOf("*") >= 0) {
+      // Tool-name glob: must match the full tool name ("*" = every tool, "mcp__*" = every MCP tool).
+      if (!new RegExp("^" + r.tool.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$").test(tool)) return false;
+      return r.spec === null || r.spec === "*" ? true : ruleMatches(tool + "(" + r.spec + ")", tool, arg);
+    }
     if (r.tool !== tool) {
       // mcp__server matches all tools of that server
       if (!(tool.indexOf("mcp__") === 0 && r.spec === null && (tool === r.tool || tool.indexOf(r.tool + "__") === 0))) return false;
@@ -160,7 +177,9 @@
     for (var k = 0; k < order.length; k++) {
       var list = Array.isArray(p[order[k]]) ? p[order[k]] : [];
       for (var i = 0; i < list.length; i++) {
-        if (typeof list[i] === "string" && ruleMatches(list[i], tool, arg)) return { decision: order[k], rule: list[i] };
+        if (typeof list[i] !== "string") continue;
+        if (order[k] === "allow" && isUnanchoredAllowGlob(list[i])) continue;
+        if (ruleMatches(list[i], tool, arg)) return { decision: order[k], rule: list[i] };
       }
     }
     return { decision: "prompt (no rule matched; defaultMode=" + (p.defaultMode || "default") + ")", rule: null };
@@ -192,6 +211,8 @@
         var pr = parseRule(r);
         if (!pr) out.push(issue("error", "bad-rule-syntax", "Unparseable rule `" + r + "` in `" + list + "`.", "Format: `Tool` or `Tool(specifier)`, e.g. `Bash(npm run test:*)`, `Edit(src/**)`."));
         else if (/\(\s*\)$/.test(r)) out.push(issue("warning", "empty-specifier", "Empty specifier in `" + r + "`.", "Use `" + pr.tool + "` to match everything, or add a pattern."));
+        if (pr && pr.tool.indexOf("mcp__") === 0 && pr.spec !== null) out.push(issue("error", "mcp-rule-parens", "`" + r + "` is skipped: Claude Code ignores any `mcp__` rule that has parentheses.", "MCP tools take no specifier. Use `mcp__<server>__<tool>`, `mcp__<server>__*` or `mcp__<server>`."));
+        if (pr && list === "allow" && isUnanchoredAllowGlob(r)) out.push(issue("warning", "allow-unanchored-glob", "Allow rule `" + r + "` is skipped and approves nothing.", "Allow rules accept tool-name globs only after a literal `mcp__<server>__` prefix (e.g. `mcp__github__*`, `mcp__github__get_*`). `*`, `B*` and `mcp__*` work only as deny/ask rules."));
         if (pr && pr.tool === "Bash" && pr.spec) {
           var sp = pr.spec;
           if (/:\*./.test(sp)) out.push(issue("warning", "bash-colon-star-middle", "`" + r + "`: `:*` is only recognised at the END of a pattern.", "Here the colon is a literal character, so the rule matches nothing useful. Use a space-separated `*`, e.g. `Bash(git push *)`."));
@@ -297,6 +318,16 @@
           isEvent ? "Move it under { \"hooks\": { \"" + (HOOK_EVENTS.indexOf(k) >= 0 ? k : s) + "\": [...] } }." : (s ? "Did you mean `" + s + "`? " : "") + "Unknown keys are usually ignored (may be a newer setting)."));
       }
     });
+    if (settings.mcpServers !== undefined) out.push(issue("warning", "mcp-servers-in-settings", "`mcpServers` in settings.json: this is not where Claude Code loads MCP servers from.",
+      "Define project servers in `.mcp.json` at the project root (`{ \"mcpServers\": { ... } }`) or run `claude mcp add` (local/user scope is stored in ~/.claude.json). Settings files only hold approval keys like `enabledMcpjsonServers`."));
+    ["enabledMcpjsonServers", "disabledMcpjsonServers"].forEach(function (k) {
+      if (settings[k] !== undefined && (!Array.isArray(settings[k]) || settings[k].some(function (x) { return typeof x !== "string"; })))
+        out.push(issue("error", "mcpjson-list-type", "`" + k + "` must be an array of server names (strings).", "e.g. [\"github\", \"memory\"] — the names used as keys under `mcpServers` in .mcp.json."));
+    });
+    if (settings.enableAllProjectMcpServers !== undefined && typeof settings.enableAllProjectMcpServers !== "boolean")
+      out.push(issue("error", "mcp-enable-all-type", "`enableAllProjectMcpServers` must be true or false (not a string).", "Use true without quotes."));
+    if (Array.isArray(settings.enabledMcpjsonServers) && Array.isArray(settings.disabledMcpjsonServers))
+      settings.enabledMcpjsonServers.forEach(function (n) { if (settings.disabledMcpjsonServers.indexOf(n) >= 0) out.push(issue("warning", "mcpjson-enabled-and-disabled", "MCP server `" + n + "` is in both enabledMcpjsonServers and disabledMcpjsonServers.", "A disabledMcpjsonServers entry in any settings file still rejects the server.")); });
     if (settings.permissions !== undefined) lintPermissions(settings.permissions, out);
     if (settings.hooks !== undefined) lintHooks(settings.hooks, out);
     if (settings.disableAllHooks === true && settings.hooks) out.push(issue("warning", "hooks-disabled", "`disableAllHooks` is true — none of your hooks will run."));

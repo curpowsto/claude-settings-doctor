@@ -23,5 +23,6 @@
   <url><loc>https://curpowsto.github.io/claude-settings-doctor/fix/userpromptsubmit-hook-add-context-block-prompt/</loc><lastmod>2026-12-03</lastmod></url>
   <url><loc>https://curpowsto.github.io/claude-settings-doctor/fix/sessionstart-hook-load-context-env-vars/</loc><lastmod>2026-12-03</lastmod></url>
   <url><loc>https://curpowsto.github.io/claude-settings-doctor/fix/claude-code-bash-permission-wildcards/</loc><lastmod>2026-12-03</lastmod></url>
+  <url><loc>https://curpowsto.github.io/claude-settings-doctor/fix/claude-code-mcp-server-not-loading/</loc><lastmod>2026-12-03</lastmod></url>
   <url><loc>https://curpowsto.github.io/claude-settings-doctor/fix/claude-code-hooks-examples/</loc><lastmod>2026-12-03</lastmod></url>
 </urlset>

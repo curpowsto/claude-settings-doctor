@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude Code MCP server not showing up? .mcp.json, approval &amp; permission fixes</title>
+<meta name="description" content="Why an MCP server is missing from /mcp or claude mcp list: mcpServers in the wrong file, url without type, pending .mcp.json approval, untrusted folder, -- and --env order, slow npx start, and mcp__ permission rules that are silently skipped.">
+<link rel="canonical" href="https://curpowsto.github.io/claude-settings-doctor/fix/claude-code-mcp-server-not-loading/">
+<meta property="og:title" content="Claude Code MCP server not showing up? .mcp.json, approval &amp; permission fixes">
+<meta property="og:description" content="Why an MCP server is missing from /mcp or claude mcp list: mcpServers in the wrong file, url without type, pending .mcp.json approval, untrusted folder, -- and --env order, slow npx start, and mcp__ permission rules that are silently skipped.">
+<meta property="og:type" content="article">
+<style>:root{--bg:#0f1115;--fg:#e6e6e6;--mut:#9aa0a6;--card:#171a21;--bd:#2a2f3a;--acc:#d97757}
+*{box-sizing:border-box}body{margin:0;font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:780px;margin:0 auto;padding:24px 16px 64px}h1{font-size:1.6rem;line-height:1.3}h2{font-size:1.15rem;margin-top:1.8em}
+a{color:var(--acc)}code{background:#232833;padding:1px 4px;border-radius:3px;font-size:.92em}
+pre{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:12px;overflow:auto;font:13px/1.5 ui-monospace,Consolas,monospace}
+pre code{background:none;padding:0}.cta{display:inline-block;background:var(--acc);color:#fff;padding:10px 16px;border-radius:8px;font-weight:600;text-decoration:none;margin:8px 0}
+.box{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px 16px;margin-top:24px}nav{font-size:.9rem;color:var(--mut)}footer{color:var(--mut);font-size:.85rem;margin-top:48px}
+ul.rel li{margin:4px 0}table{border-collapse:collapse;width:100%;font-size:.92rem}th,td{border:1px solid var(--bd);padding:6px 8px;text-align:left;vertical-align:top}</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Where do I put mcpServers for Claude Code?","acceptedAnswer":{"@type":"Answer","text":"In .mcp.json at the project root for project-scoped servers, or add them with claude mcp add (local scope by default, or --scope user), which stores them in ~/.claude.json. settings.json only holds approval keys such as enabledMcpjsonServers."}},{"@type":"Question","name":"Why does my .mcp.json server say Pending approval?","acceptedAnswer":{"@type":"Answer","text":"Claude Code asks before using project-scoped servers from .mcp.json. Approve it when prompted, or set enableAllProjectMcpServers / enabledMcpjsonServers in your user settings. The same keys committed in the project's .claude/settings.json are ignored until the folder is trusted. Run claude mcp reset-project-choices to reset earlier choices."}},{"@type":"Question","name":"Why doesn't allow: [\"mcp__*\"] auto-approve MCP tools?","acceptedAnswer":{"@type":"Answer","text":"Allow rules accept tool-name globs only after a literal mcp__<server>__ prefix. An unanchored allow glob such as *, B* or mcp__* is skipped. Use mcp__<server>__* per server. mcp__* does work as a deny rule."}},{"@type":"Question","name":"How do I allow all tools from one MCP server?","acceptedAnswer":{"@type":"Answer","text":"Add mcp__<server>__* (for example mcp__puppeteer__*) to permissions.allow. Do not add parentheses: any mcp__ rule with parentheses is skipped."}}]}</script>
+</head>
+<body>
+<main>
+<nav><a href="https://curpowsto.github.io/claude-settings-doctor/">Claude Code Settings Doctor</a> › <a href="https://curpowsto.github.io/claude-settings-doctor/fix/">Fixes</a></nav>
+<h1>Claude Code MCP server not loading: 8 causes and fixes</h1>
+<p>Start with <code>claude mcp list</code> (or <code>/mcp</code> inside a session). Each server shows a status such as <code>✔ Connected</code>, <code>! Needs authentication</code>, <code>✘ Failed to connect</code>, <code>⏸ Pending approval</code> or <code>✘ Rejected</code>. If your server isn't listed at all, it's a <b>config location</b> problem (causes 1–3). If it's listed but not usable, see causes 4–8.</p>
+<h2>1. <code>mcpServers</code> is in <code>settings.json</code></h2>
+<p>The docs describe two places for MCP servers: <code>.mcp.json</code> at the project root (project scope, meant to be committed) and <code>~/.claude.json</code>, which is where <code>claude mcp add</code> stores <b>local</b> (default: only you, this project) and <b>user</b> (you, every project) servers. An <code>mcpServers</code> block in <code>.claude/settings.json</code> isn't a documented location. Settings files only hold the <em>approval</em> keys (cause 4).</p>
+<pre><code>// .mcp.json  (project root, next to .git — not inside .claude/)
+{
+  "mcpServers": {
+    "notion": { "type": "http", "url": "https://mcp.notion.com/mcp" },
+    "memory": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-memory"] }
+  }
+}</code></pre>
+<h2>2. A remote server has <code>url</code> but no <code>type</code></h2>
+<p>Claude Code reads an entry with no <code>type</code> as a <b>stdio</b> server, so <code>{"url": "https://…"}</code> alone fails. Add <code>"type": "http"</code> (or <code>"sse"</code> / <code>"ws"</code>; <code>"streamable-http"</code> is an alias for <code>http</code>).</p>
+<h2>3. The <code>claude mcp add</code> arguments are in the wrong order</h2>
+<p>Everything before <code>--</code> is for Claude; everything after it is the command that starts the server:</p>
+<pre><code>claude mcp add --transport stdio --env AIRTABLE_API_KEY=YOUR_KEY airtable -- npx -y airtable-mcp-server
+claude mcp add --transport http notion https://mcp.notion.com/mcp
+claude mcp add --scope project --transport http notion https://mcp.notion.com/mcp</code></pre>
+<p><code>--env</code> takes several <code>KEY=value</code> pairs, so if the server name comes right after it, the CLI reads the name as another pair and rejects it. Put another option between them or put <code>--env</code> later. Without <code>--scope</code> the server is <b>local</b>: it won't appear in other projects or for teammates.</p>
+<h2>4. The <code>.mcp.json</code> server is waiting for approval (or was rejected)</h2>
+<p>For security, Claude Code asks before using project-scoped servers from <code>.mcp.json</code> in interactive sessions. Until you answer, the status is <code>⏸ Pending approval (run claude to approve)</code>. If you once said no, run <code>claude mcp reset-project-choices</code> to be asked again. To approve without the prompt, use these settings keys:</p>
+<table>
+<tr><th>Key</th><th>Effect</th></tr>
+<tr><td><code>enableAllProjectMcpServers: true</code></td><td>approve every server in the project's <code>.mcp.json</code></td></tr>
+<tr><td><code>enabledMcpjsonServers: ["github"]</code></td><td>approve only these names</td></tr>
+<tr><td><code>disabledMcpjsonServers: ["memory"]</code></td><td>reject these. An entry in <b>any</b> settings file wins (<code>✘ Rejected</code>)</td></tr>
+</table>
+<p><b>Gotcha:</b> a cloned repo can't approve its own servers. <code>enableAllProjectMcpServers</code> or <code>enabledMcpjsonServers</code> committed to the project's <code>.claude/settings.json</code> is <b>ignored until you trust the folder</b>. Approvals still apply from your user <code>~/.claude/settings.json</code>, managed settings, and <code>--settings</code>. That's usually why <code>claude -p</code> in CI or a fresh clone doesn't see the servers. Also note: <code>enabledMcpServers</code>/<code>disabledMcpServers</code> in <code>~/.claude.json</code> are different keys, unrelated to the <code>…Mcpjson…</code> ones.</p>
+<h2>5. The server starts too slowly (<code>npx</code>)</h2>
+<p>If a stdio server takes over 3 seconds to start, the docs suggest changing its <code>command</code> from <code>npx</code> to the installed program, then selecting <b>Reconnect</b> in <code>/mcp</code>. You can also raise the startup timeout: <code>MCP_TIMEOUT=10000 claude</code> sets a 10-second timeout.</p>
+<h2>6. <code>${CLAUDE_PROJECT_DIR}</code> without a default</h2>
+<p>In the <code>command</code> or <code>args</code> of a project, local or user server, <code>${CLAUDE_PROJECT_DIR}</code> needs a default, e.g. <code>${CLAUDE_PROJECT_DIR:-.}</code>. If a variable you reference isn't set, the entry keeps the literal <code>${VAR}</code> text; <code>claude mcp list</code> shows a warning.</p>
+<h2>7. Your MCP permission rule is silently skipped</h2>
+<p>The server is connected but Claude keeps asking (or a deny rule doesn't block). MCP tools are named <code>mcp__&lt;server&gt;__&lt;tool&gt;</code>:</p>
+<table>
+<tr><th>Rule</th><th>Effect</th></tr>
+<tr><td><code>mcp__puppeteer</code></td><td>any tool from the <code>puppeteer</code> server</td></tr>
+<tr><td><code>mcp__puppeteer__*</code></td><td>every tool from that server</td></tr>
+<tr><td><code>mcp__github__get_*</code></td><td>only its <code>get_</code> tools</td></tr>
+<tr><td><code>mcp__*</code> in <code>deny</code></td><td>denies every MCP tool</td></tr>
+<tr><td><code>mcp__*</code>, <code>*</code>, <code>mcp__git*__get_issue</code> in <code>allow</code></td><td><b>skipped</b>: allow globs need a literal <code>mcp__&lt;server&gt;__</code> prefix</td></tr>
+<tr><td><code>mcp__github__create_issue(*)</code></td><td><b>skipped</b>: any <code>mcp__</code> rule with parentheses is ignored</td></tr>
+</table>
+<pre><code>{
+  "permissions": {
+    "allow": ["mcp__github__get_*", "mcp__memory__*"],
+    "ask":   ["mcp__github__create_*"],
+    "deny":  ["mcp__github__delete_*"]
+  },
+  "enabledMcpjsonServers": ["github", "memory"]
+}</code></pre>
+<h2>8. Tool output is cut off</h2>
+<p>The default maximum MCP tool output is 25,000 tokens. Set <code>MAX_MCP_OUTPUT_TOKENS</code> in your shell before starting Claude Code, e.g. <code>export MAX_MCP_OUTPUT_TOKENS=50000</code>.</p>
+<p>Check your file: the <a href="../../">Settings Doctor</a> flags <code>mcpServers</code> in settings.json, <code>mcp__</code> rules with parentheses, allow globs that are skipped, and malformed <code>enabledMcpjsonServers</code>. Its rule tester handles <code>mcp__server__*</code> globs. Source: <a href="https://code.claude.com/docs/en/mcp" rel="nofollow">MCP docs</a>.</p>
+<h2>Related fixes</h2><ul class="rel"><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/permission-rule-precedence/">Which permission rule wins? deny → ask → allow</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/settings-file-precedence/">Which settings.json wins? Locations and precedence</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/headless-p-mode-permission-denied/">Tool calls get denied in `claude -p` — how to pre-approve them</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/settings-local-json-vs-settings-json/">`settings.local.json` vs `settings.json`: which one should you edit?</a></li></ul>
+<div class="box"><strong>Check your whole file in 2 seconds.</strong> The free <a href="https://curpowsto.github.io/claude-settings-doctor/">Settings Doctor</a> runs in your browser (nothing is uploaded) and flags this and ~30 other mistakes with line numbers.<br><a class="cta" href="https://curpowsto.github.io/claude-settings-doctor/">Open the Settings Doctor →</a></div>
+<div class="box"><strong>Running Claude Code unattended?</strong> The <em>Guardrail Kit</em> packages a tested setup: heartbeat loop (PowerShell + bash), budget circuit-breaker Stop hook, protected-paths PreToolUse hook, state.json memory and a hardened settings.json. <a class="cta" href="https://3831154629179.gumroad.com/l/kubetz" rel="noopener">Get the Guardrail Kit ($9) →</a></div>
+<footer>Unofficial community guide, not affiliated with Anthropic. Verify against the <a href="https://code.claude.com/docs/en/settings" rel="nofollow">official settings docs</a>, <a href="https://code.claude.com/docs/en/permissions" rel="nofollow">permissions docs</a> and <a href="https://code.claude.com/docs/en/hooks" rel="nofollow">hooks docs</a>. Last reviewed 2026-12-03. <a href="https://github.com/curpowsto/claude-settings-doctor">Source &amp; corrections</a>.</footer>
+</main>
+</body>
+</html>

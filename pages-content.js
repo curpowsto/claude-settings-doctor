@@ -688,6 +688,72 @@ ${pre(`{
     ],
   },
   {
+    slug: "claude-code-mcp-server-not-loading",
+    title: "Claude Code MCP server not showing up? .mcp.json, approval & permission fixes",
+    h1: "Claude Code MCP server not loading: 8 causes and fixes",
+    desc: "Why an MCP server is missing from /mcp or claude mcp list: mcpServers in the wrong file, url without type, pending .mcp.json approval, untrusted folder, -- and --env order, slow npx start, and mcp__ permission rules that are silently skipped.",
+    related: ["settings-file-precedence", "permission-rule-precedence", "settings-local-json-vs-settings-json", "headless-p-mode-permission-denied"],
+    html: `<p>Start with <code>claude mcp list</code> (or <code>/mcp</code> inside a session). Each server shows a status such as <code>✔ Connected</code>, <code>! Needs authentication</code>, <code>✘ Failed to connect</code>, <code>⏸ Pending approval</code> or <code>✘ Rejected</code>. If your server isn't listed at all, it's a <b>config location</b> problem (causes 1–3). If it's listed but not usable, see causes 4–8.</p>
+<h2>1. <code>mcpServers</code> is in <code>settings.json</code></h2>
+<p>The docs describe two places for MCP servers: <code>.mcp.json</code> at the project root (project scope, meant to be committed) and <code>~/.claude.json</code>, which is where <code>claude mcp add</code> stores <b>local</b> (default: only you, this project) and <b>user</b> (you, every project) servers. An <code>mcpServers</code> block in <code>.claude/settings.json</code> isn't a documented location. Settings files only hold the <em>approval</em> keys (cause 4).</p>
+${pre(`// .mcp.json  (project root, next to .git — not inside .claude/)
+{
+  "mcpServers": {
+    "notion": { "type": "http", "url": "https://mcp.notion.com/mcp" },
+    "memory": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-memory"] }
+  }
+}`)}
+<h2>2. A remote server has <code>url</code> but no <code>type</code></h2>
+<p>Claude Code reads an entry with no <code>type</code> as a <b>stdio</b> server, so <code>{"url": "https://…"}</code> alone fails. Add <code>"type": "http"</code> (or <code>"sse"</code> / <code>"ws"</code>; <code>"streamable-http"</code> is an alias for <code>http</code>).</p>
+<h2>3. The <code>claude mcp add</code> arguments are in the wrong order</h2>
+<p>Everything before <code>--</code> is for Claude; everything after it is the command that starts the server:</p>
+${pre(`claude mcp add --transport stdio --env AIRTABLE_API_KEY=YOUR_KEY airtable -- npx -y airtable-mcp-server
+claude mcp add --transport http notion https://mcp.notion.com/mcp
+claude mcp add --scope project --transport http notion https://mcp.notion.com/mcp`)}
+<p><code>--env</code> takes several <code>KEY=value</code> pairs, so if the server name comes right after it, the CLI reads the name as another pair and rejects it. Put another option between them or put <code>--env</code> later. Without <code>--scope</code> the server is <b>local</b>: it won't appear in other projects or for teammates.</p>
+<h2>4. The <code>.mcp.json</code> server is waiting for approval (or was rejected)</h2>
+<p>For security, Claude Code asks before using project-scoped servers from <code>.mcp.json</code> in interactive sessions. Until you answer, the status is <code>⏸ Pending approval (run claude to approve)</code>. If you once said no, run <code>claude mcp reset-project-choices</code> to be asked again. To approve without the prompt, use these settings keys:</p>
+<table>
+<tr><th>Key</th><th>Effect</th></tr>
+<tr><td><code>enableAllProjectMcpServers: true</code></td><td>approve every server in the project's <code>.mcp.json</code></td></tr>
+<tr><td><code>enabledMcpjsonServers: ["github"]</code></td><td>approve only these names</td></tr>
+<tr><td><code>disabledMcpjsonServers: ["memory"]</code></td><td>reject these. An entry in <b>any</b> settings file wins (<code>✘ Rejected</code>)</td></tr>
+</table>
+<p><b>Gotcha:</b> a cloned repo can't approve its own servers. <code>enableAllProjectMcpServers</code> or <code>enabledMcpjsonServers</code> committed to the project's <code>.claude/settings.json</code> is <b>ignored until you trust the folder</b>. Approvals still apply from your user <code>~/.claude/settings.json</code>, managed settings, and <code>--settings</code>. That's usually why <code>claude -p</code> in CI or a fresh clone doesn't see the servers. Also note: <code>enabledMcpServers</code>/<code>disabledMcpServers</code> in <code>~/.claude.json</code> are different keys, unrelated to the <code>…Mcpjson…</code> ones.</p>
+<h2>5. The server starts too slowly (<code>npx</code>)</h2>
+<p>If a stdio server takes over 3 seconds to start, the docs suggest changing its <code>command</code> from <code>npx</code> to the installed program, then selecting <b>Reconnect</b> in <code>/mcp</code>. You can also raise the startup timeout: <code>MCP_TIMEOUT=10000 claude</code> sets a 10-second timeout.</p>
+<h2>6. <code>${"$"}{CLAUDE_PROJECT_DIR}</code> without a default</h2>
+<p>In the <code>command</code> or <code>args</code> of a project, local or user server, <code>${"$"}{CLAUDE_PROJECT_DIR}</code> needs a default, e.g. <code>${"$"}{CLAUDE_PROJECT_DIR:-.}</code>. If a variable you reference isn't set, the entry keeps the literal <code>${"$"}{VAR}</code> text; <code>claude mcp list</code> shows a warning.</p>
+<h2>7. Your MCP permission rule is silently skipped</h2>
+<p>The server is connected but Claude keeps asking (or a deny rule doesn't block). MCP tools are named <code>mcp__&lt;server&gt;__&lt;tool&gt;</code>:</p>
+<table>
+<tr><th>Rule</th><th>Effect</th></tr>
+<tr><td><code>mcp__puppeteer</code></td><td>any tool from the <code>puppeteer</code> server</td></tr>
+<tr><td><code>mcp__puppeteer__*</code></td><td>every tool from that server</td></tr>
+<tr><td><code>mcp__github__get_*</code></td><td>only its <code>get_</code> tools</td></tr>
+<tr><td><code>mcp__*</code> in <code>deny</code></td><td>denies every MCP tool</td></tr>
+<tr><td><code>mcp__*</code>, <code>*</code>, <code>mcp__git*__get_issue</code> in <code>allow</code></td><td><b>skipped</b>: allow globs need a literal <code>mcp__&lt;server&gt;__</code> prefix</td></tr>
+<tr><td><code>mcp__github__create_issue(*)</code></td><td><b>skipped</b>: any <code>mcp__</code> rule with parentheses is ignored</td></tr>
+</table>
+${pre(`{
+  "permissions": {
+    "allow": ["mcp__github__get_*", "mcp__memory__*"],
+    "ask":   ["mcp__github__create_*"],
+    "deny":  ["mcp__github__delete_*"]
+  },
+  "enabledMcpjsonServers": ["github", "memory"]
+}`)}
+<h2>8. Tool output is cut off</h2>
+<p>The default maximum MCP tool output is 25,000 tokens. Set <code>MAX_MCP_OUTPUT_TOKENS</code> in your shell before starting Claude Code, e.g. <code>export MAX_MCP_OUTPUT_TOKENS=50000</code>.</p>
+<p>Check your file: the <a href="../../">Settings Doctor</a> flags <code>mcpServers</code> in settings.json, <code>mcp__</code> rules with parentheses, allow globs that are skipped, and malformed <code>enabledMcpjsonServers</code>. Its rule tester handles <code>mcp__server__*</code> globs. Source: <a href="https://code.claude.com/docs/en/mcp" rel="nofollow">MCP docs</a>.</p>`,
+    faq: [
+      ["Where do I put mcpServers for Claude Code?", "In .mcp.json at the project root for project-scoped servers, or add them with claude mcp add (local scope by default, or --scope user), which stores them in ~/.claude.json. settings.json only holds approval keys such as enabledMcpjsonServers."],
+      ["Why does my .mcp.json server say Pending approval?", "Claude Code asks before using project-scoped servers from .mcp.json. Approve it when prompted, or set enableAllProjectMcpServers / enabledMcpjsonServers in your user settings. The same keys committed in the project's .claude/settings.json are ignored until the folder is trusted. Run claude mcp reset-project-choices to reset earlier choices."],
+      ["Why doesn't allow: [\"mcp__*\"] auto-approve MCP tools?", "Allow rules accept tool-name globs only after a literal mcp__<server>__ prefix. An unanchored allow glob such as *, B* or mcp__* is skipped. Use mcp__<server>__* per server. mcp__* does work as a deny rule."],
+      ["How do I allow all tools from one MCP server?", "Add mcp__<server>__* (for example mcp__puppeteer__*) to permissions.allow. Do not add parentheses: any mcp__ rule with parentheses is skipped."],
+    ],
+  },
+  {
     slug: "claude-code-hooks-examples",
     title: "Claude Code hooks examples: 4 tested recipes (PreToolUse, PostToolUse, Stop, UserPromptSubmit)",
     h1: "Claude Code hooks examples: 4 tested, copy-paste recipes",

@@ -98,6 +98,31 @@ t("bash rule shape lints", () => {
   const ok = codes(D.lint(JSON.stringify({ permissions: { allow: ["Bash(git log *)", "Bash(npm run test:*)", "Bash(* --version)", "Bash(npm run build)"] } })));
   assert.ok(!ok.some((k) => k.startsWith("bash-")), ok.join());
 });
+t("mcp rules per permissions docs", () => {
+  const tp = (perm, tool) => D.testPermission({ permissions: perm }, tool).decision;
+  assert.strictEqual(tp({ allow: ["mcp__puppeteer__*"] }, "mcp__puppeteer__navigate"), "allow");
+  assert.ok(tp({ allow: ["mcp__puppeteer__*"] }, "mcp__github__create_issue").startsWith("prompt"));
+  assert.strictEqual(tp({ allow: ["mcp__github__get_*"] }, "mcp__github__get_issue"), "allow");
+  assert.ok(tp({ allow: ["mcp__github__get_*"] }, "mcp__github__create_issue").startsWith("prompt"));
+  // unanchored allow globs are skipped; same globs work as deny
+  assert.ok(tp({ allow: ["mcp__*"] }, "mcp__github__get_issue").startsWith("prompt"));
+  assert.ok(tp({ allow: ["*"] }, "Read").startsWith("prompt"));
+  assert.ok(tp({ allow: ["mcp__git*__get_issue"] }, "mcp__github__get_issue").startsWith("prompt"));
+  assert.strictEqual(tp({ deny: ["mcp__*"] }, "mcp__github__get_issue"), "deny");
+  assert.ok(tp({ deny: ["mcp__*"] }, "Read").startsWith("prompt"));
+  assert.strictEqual(tp({ deny: ["*"] }, "Read"), "deny");
+  // parentheses -> rule skipped
+  assert.ok(tp({ deny: ["mcp__github__create_issue(*)"] }, "mcp__github__create_issue").startsWith("prompt"));
+});
+t("mcp lints", () => {
+  const c = codes(D.lint(JSON.stringify({ mcpServers: { x: { command: "npx" } }, enabledMcpjsonServers: "github", enableAllProjectMcpServers: "true",
+    permissions: { allow: ["mcp__*", "mcp__github__get_*"], deny: ["mcp__github__create_issue(*)"] } })));
+  ["mcp-servers-in-settings", "mcpjson-list-type", "mcp-enable-all-type", "allow-unanchored-glob", "mcp-rule-parens"].forEach((k) => assert.ok(c.includes(k), k));
+  const both = codes(D.lint(JSON.stringify({ enabledMcpjsonServers: ["a"], disabledMcpjsonServers: ["a"] })));
+  assert.ok(both.includes("mcpjson-enabled-and-disabled"));
+  const ok = D.lint(JSON.stringify({ enabledMcpjsonServers: ["github"], allowedMcpServers: [{ serverName: "github" }], permissions: { allow: ["mcp__github__get_*", "mcp__memory"], deny: ["mcp__*"] } }));
+  assert.ok(!ok.issues.some((i) => /mcp|unknown-key|glob/.test(i.code)), ok.issues.map((i) => i.code).join());
+});
 t("dogfood: this workspace's settings.json", () => {
   const p = path.join(__dirname, "..", "..", ".claude", "settings.json");
   if (!fs.existsSync(p)) return;
