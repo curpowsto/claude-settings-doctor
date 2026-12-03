@@ -263,4 +263,113 @@ ${pre(`"permissions": {
 <p>Permission rules from the layers are combined, and a deny anywhere still beats an allow. Scalar values (like <code>model</code>) come from the highest layer that sets them. So if a setting "does nothing", check whether a higher layer overrides it — and whether any one of the files fails to parse.</p>
 <p>Run <code>/status</code> or <code>/permissions</code> inside Claude Code to see what's in effect.</p>`,
   },
+  {
+    slug: "headless-p-mode-permission-denied",
+    title: "Claude Code -p (headless) mode: tool calls denied? Pre-approve with --allowedTools",
+    h1: "Tool calls get denied in `claude -p` — how to pre-approve them",
+    desc: "In non-interactive claude -p runs nobody can click Approve, so a call that needs permission is denied. Fix it with --allowedTools, settings allow rules or --permission-mode.",
+    related: ["permission-rule-precedence", "run-claude-code-unattended", "settings-file-precedence", "deny-rules-shell-bypass"],
+    html: `<p>In a <code>claude -p</code> (print / headless) run there is no human to answer the permission prompt. Per the official headless docs, in Manual mode <b>a call that needs approval is denied</b> unless something approves it (an allow rule, a <code>PermissionRequest</code> hook, or <code>--permission-prompt-tool</code>). It is not reported as a crash — Claude just tells you it couldn't run the command, which is why scripts and cron jobs "do nothing".</p>
+<h2>Fix 1: pre-approve exactly the tools the job needs</h2>
+${pre(`claude -p "Run the test suite and fix any failures" --allowedTools "Bash,Read,Edit"
+
+# narrower: only specific git commands
+claude -p "Create a commit for the staged changes" \\
+  --allowedTools "Bash(git diff *),Bash(git status *),Bash(git commit *)"`)}
+<p><code>--allowedTools</code> takes a comma-separated list using normal permission-rule syntax.</p>
+<h2>Fix 2: put the rules in settings so every run gets them</h2>
+${pre(`// .claude/settings.json
+{
+  "permissions": {
+    "allow": ["Read", "Edit", "Bash(npm run test *)", "Bash(git status *)"],
+    "deny":  ["Bash(git push *)", "Read(./.env)"]
+  }
+}`)}
+<p>Deny still wins over allow, so you can allow broadly and carve out the dangerous parts. If the file has a JSON error (BOM, trailing comma) <b>all</b> of these rules are silently dropped — paste it into the <a href="../../">Settings Doctor</a> first.</p>
+<h2>Fix 3: choose a permission mode</h2>
+${pre(`claude -p "Apply the lint fixes" --permission-mode acceptEdits
+
+# unattended: deny anything that would prompt, and tell Claude nobody can approve
+claude -p "Update dependency pins and run tests" --permission-mode auto --permission-prompts none`)}
+<p><code>acceptEdits</code> auto-approves file edits; <code>dontAsk</code> denies every call that would otherwise prompt. Prefer explicit allow rules over bypassing permissions entirely, especially for jobs that run with no one watching.</p>
+<h2>See what was denied</h2>
+<p>With <code>--output-format stream-json</code>, denials appear as <code>permission_denied</code> messages and in <code>permission_denials</code> on the final result — log them, then add the missing allow rule.</p>`,
+    faq: [
+      ["Why does Claude Code do nothing in -p mode?", "In a non-interactive claude -p run there is nobody to approve a permission prompt, so tool calls that need approval are denied. Pre-approve them with --allowedTools, allow rules in settings.json, or a permission mode."],
+      ["What is the syntax of --allowedTools?", "A comma-separated list of tools or permission rules, for example --allowedTools \"Bash(git diff *),Read,Edit\"."],
+    ],
+  },
+  {
+    slug: "posttooluse-format-on-save",
+    title: "Claude Code hook: auto-format files after every edit (PostToolUse + Prettier)",
+    h1: "Auto-format every file Claude edits with a PostToolUse hook",
+    desc: "Working PostToolUse hook config that runs Prettier (or any formatter) on the file Claude just edited, plus the common reasons it doesn't fire on Windows.",
+    related: ["hooks-not-firing", "hooks-wrong-structure", "hook-matcher-case-sensitive", "hook-relative-path"],
+    html: `<p>Hooks get the tool call as JSON on <b>stdin</b>. For <code>Edit</code> and <code>Write</code> the edited path is <code>tool_input.file_path</code>, so a <code>PostToolUse</code> hook can format exactly that file. This is the pattern from the official hooks guide:</p>
+${pre(`{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(jq -r '.tool_input.file_path') && npx prettier --write --ignore-unknown \\"$f\\""
+          }
+        ]
+      }
+    ]
+  }
+}`)}
+<h2>Why it doesn't run</h2>
+<ul>
+<li><b>Matcher case:</b> <code>edit|write</code> matches nothing — tool names are case-sensitive.</li>
+<li><b>Structure:</b> the event must sit inside <code>"hooks"</code>, and each matcher group needs its own inner <code>"hooks": [...]</code> array.</li>
+<li><b><code>jq</code> not installed</b> (common on Windows). Use a script instead (below).</li>
+<li><b>Shell:</b> on Windows command hooks run through Git Bash, or PowerShell if Git Bash isn't installed — <code>$(...)</code> only works in a POSIX shell.</li>
+</ul>
+<h2>No-jq version (Node, cross-platform)</h2>
+${pre(`// .claude/hooks/format.js
+let s = "";
+process.stdin.on("data", (d) => (s += d)).on("end", () => {
+  const f = (JSON.parse(s).tool_input || {}).file_path;
+  if (!f || !/\\.(js|ts|tsx|json|css|md)$/.test(f)) return;
+  require("child_process").spawnSync("npx", ["prettier", "--write", f], { stdio: "inherit", shell: true });
+});`)}
+${pre(`"command": "node \\"$CLAUDE_PROJECT_DIR/.claude/hooks/format.js\\""`)}
+<p>Use <code>$CLAUDE_PROJECT_DIR</code> rather than a relative path — hooks don't necessarily run from the project root. A <code>PostToolUse</code> hook can't undo the edit (the tool already ran); its stderr is shown to Claude, so print formatter errors there.</p>`,
+    faq: [
+      ["How do I run Prettier after Claude Code edits a file?", "Add a PostToolUse hook with matcher \"Edit|Write\" whose command reads tool_input.file_path from the JSON on stdin and runs prettier --write on it."],
+      ["Can a PostToolUse hook block the edit?", "No. PostToolUse runs after the tool has already succeeded; the hook can report problems back to Claude via stderr but cannot undo the call."],
+    ],
+  },
+  {
+    slug: "settings-local-json-vs-settings-json",
+    title: "settings.local.json vs settings.json in Claude Code — what goes where",
+    h1: "`settings.local.json` vs `settings.json`: which one should you edit?",
+    desc: "Claude Code's .claude/settings.local.json is personal and git-ignored; .claude/settings.json is shared. How they merge, which wins, and where 'don't ask again' rules are saved.",
+    related: ["settings-file-precedence", "permission-rule-precedence", "headless-p-mode-permission-denied"],
+    html: `<table>
+<tr><th align="left">File</th><th align="left">Scope</th><th align="left">In git?</th></tr>
+<tr><td><code>~/.claude/settings.json</code></td><td>you, every project</td><td>no</td></tr>
+<tr><td><code>.claude/settings.json</code></td><td>everyone on this repo</td><td>yes — commit it</td></tr>
+<tr><td><code>.claude/settings.local.json</code></td><td>you, this repo</td><td>no</td></tr>
+</table>
+<p><b>Rule of thumb:</b> team guardrails (deny rules, formatting hooks) → <code>settings.json</code>. Personal conveniences (extra allow rules, your own env vars, experiments) → <code>settings.local.json</code>.</p>
+<h2>How they combine</h2>
+<ul>
+<li><b>Single values</b> (e.g. <code>model</code>): the higher level wins — local over project over user (managed policy and <code>--settings</code> sit above all of them).</li>
+<li><b>Lists</b> like <code>permissions.allow</code> / <code>deny</code> are <b>merged</b> across files, not replaced. Hook entries merge too. So a hook in your user file and one in the project file both run.</li>
+<li>Deny beats allow wherever it's defined — a local <code>allow</code> does not override a project <code>deny</code>, and doesn't outrank a project <code>ask</code>.</li>
+</ul>
+<h2>Where do "Yes, and don't ask again" rules go?</h2>
+<p>In the CLI, answering <b>"Yes, and don't ask again"</b> writes an <code>allow</code> rule into <code>.claude/settings.local.json</code>. That's why the file grows over time — review it occasionally and move rules the whole team needs into <code>settings.json</code>.</p>
+<h2>Is it really git-ignored?</h2>
+<p>When Claude Code creates the file itself, it keeps it out of git (via your global git excludes). If you create <code>settings.local.json</code> by hand, add it to <code>.gitignore</code> yourself — otherwise personal rules and any <code>env</code> secrets get committed.</p>
+<p>Both files must be valid JSON; a single trailing comma or BOM makes Claude Code ignore that file. Check each one in the <a href="../../">Settings Doctor</a>.</p>`,
+    faq: [
+      ["What is .claude/settings.local.json?", "A per-project, personal Claude Code settings file that is not shared via git. It overrides .claude/settings.json for single values, and its permission lists are merged with the other settings files."],
+      ["Where does Claude Code save 'don't ask again' permissions?", "In the CLI, choosing 'Yes, and don't ask again' saves an allow rule to .claude/settings.local.json."],
+    ],
+  },
 ];

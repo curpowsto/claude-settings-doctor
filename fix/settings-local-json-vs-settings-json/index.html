@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>settings.local.json vs settings.json in Claude Code — what goes where</title>
+<meta name="description" content="Claude Code's .claude/settings.local.json is personal and git-ignored; .claude/settings.json is shared. How they merge, which wins, and where 'don't ask again' rules are saved.">
+<link rel="canonical" href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/settings-local-json-vs-settings-json/">
+<meta property="og:title" content="settings.local.json vs settings.json in Claude Code — what goes where">
+<meta property="og:description" content="Claude Code's .claude/settings.local.json is personal and git-ignored; .claude/settings.json is shared. How they merge, which wins, and where 'don't ask again' rules are saved.">
+<meta property="og:type" content="article">
+<style>:root{--bg:#0f1115;--fg:#e6e6e6;--mut:#9aa0a6;--card:#171a21;--bd:#2a2f3a;--acc:#d97757}
+*{box-sizing:border-box}body{margin:0;font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:780px;margin:0 auto;padding:24px 16px 64px}h1{font-size:1.6rem;line-height:1.3}h2{font-size:1.15rem;margin-top:1.8em}
+a{color:var(--acc)}code{background:#232833;padding:1px 4px;border-radius:3px;font-size:.92em}
+pre{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:12px;overflow:auto;font:13px/1.5 ui-monospace,Consolas,monospace}
+pre code{background:none;padding:0}.cta{display:inline-block;background:var(--acc);color:#fff;padding:10px 16px;border-radius:8px;font-weight:600;text-decoration:none;margin:8px 0}
+.box{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px 16px;margin-top:24px}nav{font-size:.9rem;color:var(--mut)}footer{color:var(--mut);font-size:.85rem;margin-top:48px}
+ul.rel li{margin:4px 0}</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is .claude/settings.local.json?","acceptedAnswer":{"@type":"Answer","text":"A per-project, personal Claude Code settings file that is not shared via git. It overrides .claude/settings.json for single values, and its permission lists are merged with the other settings files."}},{"@type":"Question","name":"Where does Claude Code save 'don't ask again' permissions?","acceptedAnswer":{"@type":"Answer","text":"In the CLI, choosing 'Yes, and don't ask again' saves an allow rule to .claude/settings.local.json."}}]}</script>
+</head>
+<body>
+<main>
+<nav><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/">Claude Code Settings Doctor</a> › <a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/">Fixes</a></nav>
+<h1>`settings.local.json` vs `settings.json`: which one should you edit?</h1>
+<table>
+<tr><th align="left">File</th><th align="left">Scope</th><th align="left">In git?</th></tr>
+<tr><td><code>~/.claude/settings.json</code></td><td>you, every project</td><td>no</td></tr>
+<tr><td><code>.claude/settings.json</code></td><td>everyone on this repo</td><td>yes — commit it</td></tr>
+<tr><td><code>.claude/settings.local.json</code></td><td>you, this repo</td><td>no</td></tr>
+</table>
+<p><b>Rule of thumb:</b> team guardrails (deny rules, formatting hooks) → <code>settings.json</code>. Personal conveniences (extra allow rules, your own env vars, experiments) → <code>settings.local.json</code>.</p>
+<h2>How they combine</h2>
+<ul>
+<li><b>Single values</b> (e.g. <code>model</code>): the higher level wins — local over project over user (managed policy and <code>--settings</code> sit above all of them).</li>
+<li><b>Lists</b> like <code>permissions.allow</code> / <code>deny</code> are <b>merged</b> across files, not replaced. Hook entries merge too. So a hook in your user file and one in the project file both run.</li>
+<li>Deny beats allow wherever it's defined — a local <code>allow</code> does not override a project <code>deny</code>, and doesn't outrank a project <code>ask</code>.</li>
+</ul>
+<h2>Where do "Yes, and don't ask again" rules go?</h2>
+<p>In the CLI, answering <b>"Yes, and don't ask again"</b> writes an <code>allow</code> rule into <code>.claude/settings.local.json</code>. That's why the file grows over time — review it occasionally and move rules the whole team needs into <code>settings.json</code>.</p>
+<h2>Is it really git-ignored?</h2>
+<p>When Claude Code creates the file itself, it keeps it out of git (via your global git excludes). If you create <code>settings.local.json</code> by hand, add it to <code>.gitignore</code> yourself — otherwise personal rules and any <code>env</code> secrets get committed.</p>
+<p>Both files must be valid JSON; a single trailing comma or BOM makes Claude Code ignore that file. Check each one in the <a href="../../">Settings Doctor</a>.</p>
+<h2>Related fixes</h2><ul class="rel"><li><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/permission-rule-precedence/">Which permission rule wins? deny → ask → allow</a></li><li><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/settings-file-precedence/">Which settings.json wins? Locations and precedence</a></li><li><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/headless-p-mode-permission-denied/">Tool calls get denied in `claude -p` — how to pre-approve them</a></li></ul>
+<div class="box"><strong>Check your whole file in 2 seconds.</strong> The free <a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/">Settings Doctor</a> runs in your browser (nothing is uploaded) and flags this and ~30 other mistakes with line numbers.<br><a class="cta" href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/">Open the Settings Doctor →</a></div>
+<div class="box"><strong>Running Claude Code unattended?</strong> A guardrail kit (heartbeat loop, budget circuit-breaker Stop hook, state.json memory, hardened settings) is in progress. <a href="https://github.com/wangsheng190331-crypto/claude-settings-doctor/issues/1">👍 the waitlist issue</a> to be notified.</div>
+<footer>Unofficial community guide, not affiliated with Anthropic. Verify against the <a href="https://code.claude.com/docs/en/settings" rel="nofollow">official settings docs</a>, <a href="https://code.claude.com/docs/en/permissions" rel="nofollow">permissions docs</a> and <a href="https://code.claude.com/docs/en/hooks" rel="nofollow">hooks docs</a>. Last reviewed 2026-12-03. <a href="https://github.com/wangsheng190331-crypto/claude-settings-doctor">Source &amp; corrections</a>.</footer>
+</main>
+</body>
+</html>

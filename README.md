@@ -11,6 +11,17 @@ Free, browser-only linter for Claude Code `settings.json` (nothing is uploaded).
 
 Plus a **permission rule tester** (deny → ask → allow) and [troubleshooting guides](https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/).
 
+## Free guardrails for unattended runs
+
+Running Claude Code from cron / `claude -p` with nobody watching? Minimum safe setup:
+
+1. Valid settings files (run the Doctor) — one JSON error silently drops every deny rule and hook in that file.
+2. Explicit `allow` rules or `--allowedTools` instead of bypassing permissions — [guide](https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/headless-p-mode-permission-denied/).
+3. A `PreToolUse` hook that blocks shell writes to `.claude/settings*` and `.claude/hooks/`, because `Edit()` deny rules don't cover `Bash` — [copy-paste hook](https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/deny-rules-shell-bypass/).
+4. A loop with a lock file, a STOP file and a spend cap — [walkthrough](https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/run-claude-code-unattended/).
+
+A packaged, tested version (hooks + heartbeat scripts + templates) is planned — 👍 [issue #1](https://github.com/wangsheng190331-crypto/claude-settings-doctor/issues/1) if you'd use it.
+
 ## CLI / CI usage
 
 ```bash
