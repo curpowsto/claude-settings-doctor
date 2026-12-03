@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Claude Code hook script not found — use $CLAUDE_PROJECT_DIR</title>
 <meta name="description" content="Relative hook command paths like ./hooks/guard.sh break when the working directory changes. Anchor them with $CLAUDE_PROJECT_DIR.">
-<link rel="canonical" href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/hook-relative-path/">
+<link rel="canonical" href="https://curpowsto.github.io/claude-settings-doctor/fix/hook-relative-path/">
 <meta property="og:title" content="Claude Code hook script not found — use $CLAUDE_PROJECT_DIR">
 <meta property="og:description" content="Relative hook command paths like ./hooks/guard.sh break when the working directory changes. Anchor them with $CLAUDE_PROJECT_DIR.">
 <meta property="og:type" content="article">
@@ -21,15 +21,15 @@ ul.rel li{margin:4px 0}</style>
 </head>
 <body>
 <main>
-<nav><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/">Claude Code Settings Doctor</a> › <a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/">Fixes</a></nav>
+<nav><a href="https://curpowsto.github.io/claude-settings-doctor/">Claude Code Settings Doctor</a> › <a href="https://curpowsto.github.io/claude-settings-doctor/fix/">Fixes</a></nav>
 <h1>Hook script &quot;not found&quot;: use $CLAUDE_PROJECT_DIR instead of relative paths</h1>
 <p><code>"command": "./.claude/hooks/guard.sh"</code> works only if the hook happens to run from the project root. After Claude <code>cd</code>s into a subdirectory, or in a monorepo, it fails — and a failing non-blocking hook is easy to miss.</p>
 <pre><code>"command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard.sh"</code></pre>
 <p>Quote the variable (paths with spaces — e.g. <code>E:\My Projects</code> — are common on Windows). On Windows, also call the interpreter explicitly: <code>python "$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py"</code> or <code>powershell -NoProfile -File ...</code>.</p>
-<h2>Related fixes</h2><ul class="rel"><li><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/hooks-not-firing/">Claude Code hooks not firing — an 8-point checklist</a></li><li><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/hooks-wrong-structure/">Correct hooks structure in settings.json (with copy-paste example)</a></li></ul>
-<div class="box"><strong>Check your whole file in 2 seconds.</strong> The free <a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/">Settings Doctor</a> runs in your browser (nothing is uploaded) and flags this and ~30 other mistakes with line numbers.<br><a class="cta" href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/">Open the Settings Doctor →</a></div>
-<div class="box"><strong>Running Claude Code unattended?</strong> A guardrail kit (heartbeat loop, budget circuit-breaker Stop hook, state.json memory, hardened settings) is in progress. <a href="https://github.com/wangsheng190331-crypto/claude-settings-doctor/issues/1">👍 the waitlist issue</a> to be notified.</div>
-<footer>Unofficial community guide, not affiliated with Anthropic. Verify against the <a href="https://code.claude.com/docs/en/settings" rel="nofollow">official settings docs</a>, <a href="https://code.claude.com/docs/en/permissions" rel="nofollow">permissions docs</a> and <a href="https://code.claude.com/docs/en/hooks" rel="nofollow">hooks docs</a>. Last reviewed 2026-12-03. <a href="https://github.com/wangsheng190331-crypto/claude-settings-doctor">Source &amp; corrections</a>.</footer>
+<h2>Related fixes</h2><ul class="rel"><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/hooks-not-firing/">Claude Code hooks not firing — an 8-point checklist</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/hooks-wrong-structure/">Correct hooks structure in settings.json (with copy-paste example)</a></li></ul>
+<div class="box"><strong>Check your whole file in 2 seconds.</strong> The free <a href="https://curpowsto.github.io/claude-settings-doctor/">Settings Doctor</a> runs in your browser (nothing is uploaded) and flags this and ~30 other mistakes with line numbers.<br><a class="cta" href="https://curpowsto.github.io/claude-settings-doctor/">Open the Settings Doctor →</a></div>
+<div class="box"><strong>Running Claude Code unattended?</strong> The <em>Guardrail Kit</em> packages a tested setup: heartbeat loop (PowerShell + bash), budget circuit-breaker Stop hook, protected-paths PreToolUse hook, state.json memory and a hardened settings.json. <a class="cta" href="https://3831154629179.gumroad.com/l/kubetz" rel="noopener">Get the Guardrail Kit ($9) →</a></div>
+<footer>Unofficial community guide, not affiliated with Anthropic. Verify against the <a href="https://code.claude.com/docs/en/settings" rel="nofollow">official settings docs</a>, <a href="https://code.claude.com/docs/en/permissions" rel="nofollow">permissions docs</a> and <a href="https://code.claude.com/docs/en/hooks" rel="nofollow">hooks docs</a>. Last reviewed 2026-12-03. <a href="https://github.com/curpowsto/claude-settings-doctor">Source &amp; corrections</a>.</footer>
 </main>
 </body>
 </html>

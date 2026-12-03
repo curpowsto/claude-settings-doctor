@@ -1,7 +1,7 @@
 // Verifies every internal link in the built site resolves to a file. Run after build-pages.js.
 "use strict";
 const fs = require("fs"), path = require("path");
-const BASE = "https://wangsheng190331-crypto.github.io/claude-settings-doctor/";
+const BASE = "https://curpowsto.github.io/claude-settings-doctor/";
 const files = [];
 (function walk(d) { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) walk(p); else if (p.endsWith(".html")) files.push(p); } })(__dirname);
 let bad = 0, n = 0;

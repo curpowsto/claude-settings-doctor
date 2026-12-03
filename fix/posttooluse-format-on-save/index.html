@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Claude Code hook: auto-format files after every edit (PostToolUse + Prettier)</title>
 <meta name="description" content="Working PostToolUse hook config that runs Prettier (or any formatter) on the file Claude just edited, plus the common reasons it doesn't fire on Windows.">
-<link rel="canonical" href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/posttooluse-format-on-save/">
+<link rel="canonical" href="https://curpowsto.github.io/claude-settings-doctor/fix/posttooluse-format-on-save/">
 <meta property="og:title" content="Claude Code hook: auto-format files after every edit (PostToolUse + Prettier)">
 <meta property="og:description" content="Working PostToolUse hook config that runs Prettier (or any formatter) on the file Claude just edited, plus the common reasons it doesn't fire on Windows.">
 <meta property="og:type" content="article">
@@ -21,7 +21,7 @@ ul.rel li{margin:4px 0}</style>
 </head>
 <body>
 <main>
-<nav><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/">Claude Code Settings Doctor</a> › <a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/">Fixes</a></nav>
+<nav><a href="https://curpowsto.github.io/claude-settings-doctor/">Claude Code Settings Doctor</a> › <a href="https://curpowsto.github.io/claude-settings-doctor/fix/">Fixes</a></nav>
 <h1>Auto-format every file Claude edits with a PostToolUse hook</h1>
 <p>Hooks get the tool call as JSON on <b>stdin</b>. For <code>Edit</code> and <code>Write</code> the edited path is <code>tool_input.file_path</code>, so a <code>PostToolUse</code> hook can format exactly that file. This is the pattern from the official hooks guide:</p>
 <pre><code>{
@@ -56,10 +56,10 @@ process.stdin.on("data", (d) => (s += d)).on("end", () => {
 });</code></pre>
 <pre><code>"command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/format.js\""</code></pre>
 <p>Use <code>$CLAUDE_PROJECT_DIR</code> rather than a relative path — hooks don't necessarily run from the project root. A <code>PostToolUse</code> hook can't undo the edit (the tool already ran); its stderr is shown to Claude, so print formatter errors there.</p>
-<h2>Related fixes</h2><ul class="rel"><li><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/hooks-not-firing/">Claude Code hooks not firing — an 8-point checklist</a></li><li><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/hooks-wrong-structure/">Correct hooks structure in settings.json (with copy-paste example)</a></li><li><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/hook-matcher-case-sensitive/">Hook matcher not matching: &quot;bash&quot; vs &quot;Bash&quot;</a></li><li><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/hook-relative-path/">Hook script &quot;not found&quot;: use $CLAUDE_PROJECT_DIR instead of relative paths</a></li></ul>
-<div class="box"><strong>Check your whole file in 2 seconds.</strong> The free <a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/">Settings Doctor</a> runs in your browser (nothing is uploaded) and flags this and ~30 other mistakes with line numbers.<br><a class="cta" href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/">Open the Settings Doctor →</a></div>
-<div class="box"><strong>Running Claude Code unattended?</strong> A guardrail kit (heartbeat loop, budget circuit-breaker Stop hook, state.json memory, hardened settings) is in progress. <a href="https://github.com/wangsheng190331-crypto/claude-settings-doctor/issues/1">👍 the waitlist issue</a> to be notified.</div>
-<footer>Unofficial community guide, not affiliated with Anthropic. Verify against the <a href="https://code.claude.com/docs/en/settings" rel="nofollow">official settings docs</a>, <a href="https://code.claude.com/docs/en/permissions" rel="nofollow">permissions docs</a> and <a href="https://code.claude.com/docs/en/hooks" rel="nofollow">hooks docs</a>. Last reviewed 2026-12-03. <a href="https://github.com/wangsheng190331-crypto/claude-settings-doctor">Source &amp; corrections</a>.</footer>
+<h2>Related fixes</h2><ul class="rel"><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/hooks-not-firing/">Claude Code hooks not firing — an 8-point checklist</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/hooks-wrong-structure/">Correct hooks structure in settings.json (with copy-paste example)</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/hook-matcher-case-sensitive/">Hook matcher not matching: &quot;bash&quot; vs &quot;Bash&quot;</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/hook-relative-path/">Hook script &quot;not found&quot;: use $CLAUDE_PROJECT_DIR instead of relative paths</a></li></ul>
+<div class="box"><strong>Check your whole file in 2 seconds.</strong> The free <a href="https://curpowsto.github.io/claude-settings-doctor/">Settings Doctor</a> runs in your browser (nothing is uploaded) and flags this and ~30 other mistakes with line numbers.<br><a class="cta" href="https://curpowsto.github.io/claude-settings-doctor/">Open the Settings Doctor →</a></div>
+<div class="box"><strong>Running Claude Code unattended?</strong> The <em>Guardrail Kit</em> packages a tested setup: heartbeat loop (PowerShell + bash), budget circuit-breaker Stop hook, protected-paths PreToolUse hook, state.json memory and a hardened settings.json. <a class="cta" href="https://3831154629179.gumroad.com/l/kubetz" rel="noopener">Get the Guardrail Kit ($9) →</a></div>
+<footer>Unofficial community guide, not affiliated with Anthropic. Verify against the <a href="https://code.claude.com/docs/en/settings" rel="nofollow">official settings docs</a>, <a href="https://code.claude.com/docs/en/permissions" rel="nofollow">permissions docs</a> and <a href="https://code.claude.com/docs/en/hooks" rel="nofollow">hooks docs</a>. Last reviewed 2026-12-03. <a href="https://github.com/curpowsto/claude-settings-doctor">Source &amp; corrections</a>.</footer>
 </main>
 </body>
 </html>

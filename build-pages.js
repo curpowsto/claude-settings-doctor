@@ -4,8 +4,8 @@
 const fs = require("fs");
 const path = require("path");
 
-const BASE = process.env.SITE_BASE || "https://wangsheng190331-crypto.github.io/claude-settings-doctor/";
-const REPO = "https://github.com/wangsheng190331-crypto/claude-settings-doctor";
+const BASE = process.env.SITE_BASE || "https://curpowsto.github.io/claude-settings-doctor/";
+const REPO = "https://github.com/curpowsto/claude-settings-doctor";
 const TODAY = new Date().toISOString().slice(0, 10);
 const pages = require("./pages-content.js");
 
@@ -40,7 +40,7 @@ ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld)}</script
 <nav><a href="${BASE}">Claude Code Settings Doctor</a> › <a href="${BASE}fix/">Fixes</a></nav>
 ${body}
 <div class="box"><strong>Check your whole file in 2 seconds.</strong> The free <a href="${BASE}">Settings Doctor</a> runs in your browser (nothing is uploaded) and flags this and ~30 other mistakes with line numbers.<br><a class="cta" href="${BASE}">Open the Settings Doctor →</a></div>
-<div class="box"><strong>Running Claude Code unattended?</strong> A guardrail kit (heartbeat loop, budget circuit-breaker Stop hook, state.json memory, hardened settings) is in progress. <a href="${REPO}/issues/1">👍 the waitlist issue</a> to be notified.</div>
+<div class="box"><strong>Running Claude Code unattended?</strong> The <em>Guardrail Kit</em> packages a tested setup: heartbeat loop (PowerShell + bash), budget circuit-breaker Stop hook, protected-paths PreToolUse hook, state.json memory and a hardened settings.json. <a class="cta" href="https://3831154629179.gumroad.com/l/kubetz" rel="noopener">Get the Guardrail Kit ($9) →</a></div>
 <footer>Unofficial community guide, not affiliated with Anthropic. Verify against the <a href="https://code.claude.com/docs/en/settings" rel="nofollow">official settings docs</a>, <a href="https://code.claude.com/docs/en/permissions" rel="nofollow">permissions docs</a> and <a href="https://code.claude.com/docs/en/hooks" rel="nofollow">hooks docs</a>. Last reviewed ${TODAY}. <a href="${REPO}">Source &amp; corrections</a>.</footer>
 </main>
 </body>

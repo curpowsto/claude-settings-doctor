@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Claude Code hook matcher not matching — matchers are case-sensitive</title>
 <meta name="description" content="Claude Code hook matchers are case-sensitive tool names or regexes. Use Bash, Edit|Write, mcp__server__.* — not bash or edit.">
-<link rel="canonical" href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/hook-matcher-case-sensitive/">
+<link rel="canonical" href="https://curpowsto.github.io/claude-settings-doctor/fix/hook-matcher-case-sensitive/">
 <meta property="og:title" content="Claude Code hook matcher not matching — matchers are case-sensitive">
 <meta property="og:description" content="Claude Code hook matchers are case-sensitive tool names or regexes. Use Bash, Edit|Write, mcp__server__.* — not bash or edit.">
 <meta property="og:type" content="article">
@@ -21,7 +21,7 @@ ul.rel li{margin:4px 0}</style>
 </head>
 <body>
 <main>
-<nav><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/">Claude Code Settings Doctor</a> › <a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/">Fixes</a></nav>
+<nav><a href="https://curpowsto.github.io/claude-settings-doctor/">Claude Code Settings Doctor</a> › <a href="https://curpowsto.github.io/claude-settings-doctor/fix/">Fixes</a></nav>
 <h1>Hook matcher not matching: &quot;bash&quot; vs &quot;Bash&quot;</h1>
 <p>The <code>matcher</code> is compared against the tool name, case-sensitively. <code>"bash"</code> never matches the <code>Bash</code> tool.</p>
 <pre><code>"matcher": "Bash"                 // one tool
@@ -29,10 +29,10 @@ ul.rel li{margin:4px 0}</style>
 "matcher": "mcp__github__.*"      // all tools from one MCP server
 "matcher": "*"                    // everything (or omit / "")</code></pre>
 <p>Built-in tool names are PascalCase: <code>Bash</code>, <code>Read</code>, <code>Edit</code>, <code>Write</code>, <code>Glob</code>, <code>Grep</code>, <code>WebFetch</code>, <code>WebSearch</code>. MCP tools are named <code>mcp__&lt;server&gt;__&lt;tool&gt;</code>. Also make sure the regex compiles — an unbalanced <code>(</code> or <code>[</code> matches nothing.</p>
-<h2>Related fixes</h2><ul class="rel"><li><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/hooks-not-firing/">Claude Code hooks not firing — an 8-point checklist</a></li><li><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/hooks-wrong-structure/">Correct hooks structure in settings.json (with copy-paste example)</a></li></ul>
-<div class="box"><strong>Check your whole file in 2 seconds.</strong> The free <a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/">Settings Doctor</a> runs in your browser (nothing is uploaded) and flags this and ~30 other mistakes with line numbers.<br><a class="cta" href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/">Open the Settings Doctor →</a></div>
-<div class="box"><strong>Running Claude Code unattended?</strong> A guardrail kit (heartbeat loop, budget circuit-breaker Stop hook, state.json memory, hardened settings) is in progress. <a href="https://github.com/wangsheng190331-crypto/claude-settings-doctor/issues/1">👍 the waitlist issue</a> to be notified.</div>
-<footer>Unofficial community guide, not affiliated with Anthropic. Verify against the <a href="https://code.claude.com/docs/en/settings" rel="nofollow">official settings docs</a>, <a href="https://code.claude.com/docs/en/permissions" rel="nofollow">permissions docs</a> and <a href="https://code.claude.com/docs/en/hooks" rel="nofollow">hooks docs</a>. Last reviewed 2026-12-03. <a href="https://github.com/wangsheng190331-crypto/claude-settings-doctor">Source &amp; corrections</a>.</footer>
+<h2>Related fixes</h2><ul class="rel"><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/hooks-not-firing/">Claude Code hooks not firing — an 8-point checklist</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/hooks-wrong-structure/">Correct hooks structure in settings.json (with copy-paste example)</a></li></ul>
+<div class="box"><strong>Check your whole file in 2 seconds.</strong> The free <a href="https://curpowsto.github.io/claude-settings-doctor/">Settings Doctor</a> runs in your browser (nothing is uploaded) and flags this and ~30 other mistakes with line numbers.<br><a class="cta" href="https://curpowsto.github.io/claude-settings-doctor/">Open the Settings Doctor →</a></div>
+<div class="box"><strong>Running Claude Code unattended?</strong> The <em>Guardrail Kit</em> packages a tested setup: heartbeat loop (PowerShell + bash), budget circuit-breaker Stop hook, protected-paths PreToolUse hook, state.json memory and a hardened settings.json. <a class="cta" href="https://3831154629179.gumroad.com/l/kubetz" rel="noopener">Get the Guardrail Kit ($9) →</a></div>
+<footer>Unofficial community guide, not affiliated with Anthropic. Verify against the <a href="https://code.claude.com/docs/en/settings" rel="nofollow">official settings docs</a>, <a href="https://code.claude.com/docs/en/permissions" rel="nofollow">permissions docs</a> and <a href="https://code.claude.com/docs/en/hooks" rel="nofollow">hooks docs</a>. Last reviewed 2026-12-03. <a href="https://github.com/curpowsto/claude-settings-doctor">Source &amp; corrections</a>.</footer>
 </main>
 </body>
 </html>

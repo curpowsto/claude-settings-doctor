@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Claude Code permissions: deny vs ask vs allow — which rule wins?</title>
 <meta name="description" content="How Claude Code resolves allow, ask and deny rules, with Bash prefix examples and a free in-browser rule tester.">
-<link rel="canonical" href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/permission-rule-precedence/">
+<link rel="canonical" href="https://curpowsto.github.io/claude-settings-doctor/fix/permission-rule-precedence/">
 <meta property="og:title" content="Claude Code permissions: deny vs ask vs allow — which rule wins?">
 <meta property="og:description" content="How Claude Code resolves allow, ask and deny rules, with Bash prefix examples and a free in-browser rule tester.">
 <meta property="og:type" content="article">
@@ -21,7 +21,7 @@ ul.rel li{margin:4px 0}</style>
 </head>
 <body>
 <main>
-<nav><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/">Claude Code Settings Doctor</a> › <a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/">Fixes</a></nav>
+<nav><a href="https://curpowsto.github.io/claude-settings-doctor/">Claude Code Settings Doctor</a> › <a href="https://curpowsto.github.io/claude-settings-doctor/fix/">Fixes</a></nav>
 <h1>Which permission rule wins? deny → ask → allow</h1>
 <p>Claude Code evaluates <b>deny first, then ask, then allow</b>. The first list with a matching rule decides; if nothing matches, the current permission mode decides (usually: prompt you).</p>
 <pre><code>"permissions": {
@@ -35,10 +35,10 @@ ul.rel li{margin:4px 0}</style>
 <li><code>npm run test:unit</code> → <b>allow</b>.</li>
 </ul>
 <p>Putting the same rule in two lists is a common mistake — the stricter list silently wins. Try any tool call against your own rules in the <a href="../../">rule tester</a>.</p>
-<h2>Related fixes</h2><ul class="rel"><li><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/write-permission-rule-ignored/">Write(path) deny rule doesn't protect the file — use Edit(path)</a></li><li><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/settings-file-precedence/">Which settings.json wins? Locations and precedence</a></li></ul>
-<div class="box"><strong>Check your whole file in 2 seconds.</strong> The free <a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/">Settings Doctor</a> runs in your browser (nothing is uploaded) and flags this and ~30 other mistakes with line numbers.<br><a class="cta" href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/">Open the Settings Doctor →</a></div>
-<div class="box"><strong>Running Claude Code unattended?</strong> A guardrail kit (heartbeat loop, budget circuit-breaker Stop hook, state.json memory, hardened settings) is in progress. <a href="https://github.com/wangsheng190331-crypto/claude-settings-doctor/issues/1">👍 the waitlist issue</a> to be notified.</div>
-<footer>Unofficial community guide, not affiliated with Anthropic. Verify against the <a href="https://code.claude.com/docs/en/settings" rel="nofollow">official settings docs</a>, <a href="https://code.claude.com/docs/en/permissions" rel="nofollow">permissions docs</a> and <a href="https://code.claude.com/docs/en/hooks" rel="nofollow">hooks docs</a>. Last reviewed 2026-12-03. <a href="https://github.com/wangsheng190331-crypto/claude-settings-doctor">Source &amp; corrections</a>.</footer>
+<h2>Related fixes</h2><ul class="rel"><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/write-permission-rule-ignored/">Write(path) deny rule doesn't protect the file — use Edit(path)</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/settings-file-precedence/">Which settings.json wins? Locations and precedence</a></li></ul>
+<div class="box"><strong>Check your whole file in 2 seconds.</strong> The free <a href="https://curpowsto.github.io/claude-settings-doctor/">Settings Doctor</a> runs in your browser (nothing is uploaded) and flags this and ~30 other mistakes with line numbers.<br><a class="cta" href="https://curpowsto.github.io/claude-settings-doctor/">Open the Settings Doctor →</a></div>
+<div class="box"><strong>Running Claude Code unattended?</strong> The <em>Guardrail Kit</em> packages a tested setup: heartbeat loop (PowerShell + bash), budget circuit-breaker Stop hook, protected-paths PreToolUse hook, state.json memory and a hardened settings.json. <a class="cta" href="https://3831154629179.gumroad.com/l/kubetz" rel="noopener">Get the Guardrail Kit ($9) →</a></div>
+<footer>Unofficial community guide, not affiliated with Anthropic. Verify against the <a href="https://code.claude.com/docs/en/settings" rel="nofollow">official settings docs</a>, <a href="https://code.claude.com/docs/en/permissions" rel="nofollow">permissions docs</a> and <a href="https://code.claude.com/docs/en/hooks" rel="nofollow">hooks docs</a>. Last reviewed 2026-12-03. <a href="https://github.com/curpowsto/claude-settings-doctor">Source &amp; corrections</a>.</footer>
 </main>
 </body>
 </html>

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Claude Code Settings Doctor — validate settings.json, hooks &amp; permission rules</title>
 <meta name="description" content="Free, browser-only linter for Claude Code .claude/settings.json. Finds why hooks aren't firing, broken JSON (BOM, trailing commas, comments), misspelled hook events, duplicate or conflicting allow/deny rules, and tests which permission rule wins.">
-<link rel="canonical" href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/">
+<link rel="canonical" href="https://curpowsto.github.io/claude-settings-doctor/">
 <style>
 :root{--bg:#0f1115;--fg:#e6e6e6;--mut:#9aa0a6;--card:#171a21;--bd:#2a2f3a;--err:#ff6b6b;--warn:#ffb84d;--info:#6bb8ff;--ok:#4cd685;--acc:#d97757}
 *{box-sizing:border-box}body{margin:0;font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
@@ -16,7 +16,7 @@ button.sec{background:var(--bd)}.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{
 .iss{border-left:4px solid var(--bd);background:var(--card);padding:8px 12px;margin:8px 0;border-radius:4px}.iss.error{border-color:var(--err)}.iss.warning{border-color:var(--warn)}.iss.info{border-color:var(--info)}
 .tag{font-size:.75rem;font-weight:700;text-transform:uppercase;margin-right:6px}.error .tag{color:var(--err)}.warning .tag{color:var(--warn)}.info .tag{color:var(--info)}
 .fix{color:var(--mut);font-size:.9rem}.ok{color:var(--ok);font-weight:600}code{background:#232833;padding:1px 4px;border-radius:3px}
-.box{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px 16px;margin-top:16px}a{color:var(--acc)}footer{color:var(--mut);font-size:.85rem;margin-top:48px}
+.box{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px 16px;margin-top:16px}a{color:var(--acc)}.cta{display:inline-block;background:var(--acc);color:#fff;border-radius:8px;padding:6px 12px;font-weight:600;text-decoration:none;margin-top:6px}footer{color:var(--mut);font-size:.85rem;margin-top:48px}
 </style>
 </head>
 <body>
@@ -35,7 +35,7 @@ button.sec{background:var(--bd)}.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{
 <button id="tst">Test rule</button><div id="tout"></div>
 
 <div class="box">
-<strong>Running Claude Code unattended?</strong> The <em>Autonomous Agent Guardrail Kit</em> bundles the setup this tool was born from: a heartbeat loop, a budget circuit-breaker Stop hook, a state.json memory template and a hardened settings.json. <a id="kit" href="https://github.com/wangsheng190331-crypto/claude-settings-doctor/issues/1">Coming soon — 👍 the waitlist issue to get notified</a>.
+<strong>Running Claude Code unattended?</strong> The <em>Autonomous Agent Guardrail Kit</em> bundles the setup this tool was born from: a heartbeat loop, a budget circuit-breaker Stop hook, a state.json memory template and a hardened settings.json. <a id="kit" class="cta" href="https://3831154629179.gumroad.com/l/kubetz" rel="noopener">Get the Guardrail Kit ($9) →</a>
 </div>
 
 <h2>What it checks</h2>
