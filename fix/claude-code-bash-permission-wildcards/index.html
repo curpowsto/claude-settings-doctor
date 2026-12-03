@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude Code Bash permission wildcards: Bash(npm run *), :*, compound commands (tested)</title>
+<meta name="description" content="Why Bash(npm run test:*) doesn't allow npm run test:unit, why Bash(ls*) also allows lsof, why Bash(git * main) allows too much, and how &amp;&amp; / | commands are checked. Examples from the docs, checked by tests.">
+<link rel="canonical" href="https://curpowsto.github.io/claude-settings-doctor/fix/claude-code-bash-permission-wildcards/">
+<meta property="og:title" content="Claude Code Bash permission wildcards: Bash(npm run *), :*, compound commands (tested)">
+<meta property="og:description" content="Why Bash(npm run test:*) doesn't allow npm run test:unit, why Bash(ls*) also allows lsof, why Bash(git * main) allows too much, and how &amp;&amp; / | commands are checked. Examples from the docs, checked by tests.">
+<meta property="og:type" content="article">
+<style>:root{--bg:#0f1115;--fg:#e6e6e6;--mut:#9aa0a6;--card:#171a21;--bd:#2a2f3a;--acc:#d97757}
+*{box-sizing:border-box}body{margin:0;font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:780px;margin:0 auto;padding:24px 16px 64px}h1{font-size:1.6rem;line-height:1.3}h2{font-size:1.15rem;margin-top:1.8em}
+a{color:var(--acc)}code{background:#232833;padding:1px 4px;border-radius:3px;font-size:.92em}
+pre{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:12px;overflow:auto;font:13px/1.5 ui-monospace,Consolas,monospace}
+pre code{background:none;padding:0}.cta{display:inline-block;background:var(--acc);color:#fff;padding:10px 16px;border-radius:8px;font-weight:600;text-decoration:none;margin:8px 0}
+.box{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px 16px;margin-top:24px}nav{font-size:.9rem;color:var(--mut)}footer{color:var(--mut);font-size:.85rem;margin-top:48px}
+ul.rel li{margin:4px 0}table{border-collapse:collapse;width:100%;font-size:.92rem}th,td{border:1px solid var(--bd);padding:6px 8px;text-align:left;vertical-align:top}</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why doesn't Bash(npm run test:*) allow npm run test:unit?","acceptedAnswer":{"@type":"Answer","text":"Because :* is equivalent to a space followed by *. Bash(npm run test:*) is the same rule as Bash(npm run test *), which requires a space after test. Allow the script by its exact name or use Bash(npm run *)."}},{"@type":"Question","name":"What is the difference between Bash(ls *) and Bash(ls*)?","acceptedAnswer":{"@type":"Answer","text":"The space is part of the rule. Bash(ls *) matches ls and ls -la but not lsof; Bash(ls*) matches any command starting with ls, including lsof."}},{"@type":"Question","name":"Does a Claude Code allow rule cover commands joined with &&?","acceptedAnswer":{"@type":"Answer","text":"Only if every subcommand is allowed. Claude Code splits on &&, ||, ;, |, |&, & and newlines; deny and ask rules apply if any one subcommand matches."}},{"@type":"Question","name":"Is Bash(*) the same as Bash?","acceptedAnswer":{"@type":"Answer","text":"Yes. Both match every Bash command, and as a deny rule both remove the Bash tool from Claude's context."}}]}</script>
+</head>
+<body>
+<main>
+<nav><a href="https://curpowsto.github.io/claude-settings-doctor/">Claude Code Settings Doctor</a> › <a href="https://curpowsto.github.io/claude-settings-doctor/fix/">Fixes</a></nav>
+<h1>Claude Code Bash permission rules: how * actually matches</h1>
+<p>Claude Code matches a <code>Bash(...)</code> rule against the <b>command text</b>. A <code>*</code> matches any text (spaces included) and can go anywhere. A rule with no <code>*</code> matches only that exact command. Most surprises come from <b>where the space goes</b> and from <b>where you put the <code>*</code></b>.</p>
+<h2>Quick reference</h2>
+<table>
+<tr><th>Rule</th><th>Matches</th><th>Does not match</th></tr>
+<tr><td><code>Bash(npm run build)</code></td><td><code>npm run build</code></td><td><code>npm run build --watch</code></td></tr>
+<tr><td><code>Bash(npm run *)</code></td><td><code>npm run build</code>, <code>npm run test --watch</code>, <code>npm run</code></td><td><code>npm install</code></td></tr>
+<tr><td><code>Bash(ls *)</code> = <code>Bash(ls:*)</code></td><td><code>ls</code>, <code>ls -la</code></td><td><code>lsof</code></td></tr>
+<tr><td><code>Bash(ls*)</code></td><td><code>ls -la</code>, <code>lsof</code></td><td></td></tr>
+<tr><td><code>Bash(npm run test:*)</code></td><td><code>npm run test</code>, <code>npm run test -- --watch</code></td><td><code>npm run test:unit</code></td></tr>
+<tr><td><code>Bash(git log * main)</code></td><td><code>git log -5 main</code></td><td><code>git log main</code></td></tr>
+<tr><td><code>Bash(* --version)</code></td><td><code>node --version</code></td><td><code>node -v</code></td></tr>
+</table>
+<h2>1. The space before <code>*</code> is part of the rule</h2>
+<p><code>Bash(ls *)</code> requires a space after <code>ls</code>, so it allows <code>ls -la</code> but not <code>lsof</code>. <code>Bash(ls*)</code> has no space and allows any command that <em>starts with</em> <code>ls</code>. A trailing <code> *</code> that is the rule's only wildcard also matches the bare command, so <code>Bash(git log *)</code> covers plain <code>git log</code>.</p>
+<h2>2. <code>:*</code> is just another way to write <code> *</code></h2>
+<p><code>Bash(npm run test:*)</code> means exactly <code>Bash(npm run test *)</code>. That's why it does <b>not</b> allow <code>npm run test:unit</code>: there's no space after <code>test</code>. To allow every <code>test:*</code> script, write <code>Bash(npm run test:unit)</code> per script, or <code>Bash(npm run *)</code>. Also, <code>:*</code> only works at the very <b>end</b>. In <code>Bash(git:* push)</code> the colon is a literal character and the rule matches no git command.</p>
+<h2>3. Put the <code>*</code> after the subcommand</h2>
+<p>Everything before the first <code>*</code> is what limits the rule. <code>Bash(git log *)</code> allows only <code>git log</code>. <code>Bash(git * main)</code> looks narrow, but it allows <code>git push origin main</code>, <code>git merge main</code> and even <code>git -c core.fsmonitor=&lt;script&gt; diff main</code>. Claude Code warns at startup about allow rules like this.</p>
+<h2>4. Compound commands are split</h2>
+<p>Claude Code understands <code>&amp;&amp;</code>, <code>||</code>, <code>;</code>, <code>|</code>, <code>|&amp;</code>, <code>&amp;</code> and newlines:</p>
+<ul>
+<li><b>allow</b> applies only if <em>every</em> subcommand is allowed (by a rule or because it's a built-in read-only command like <code>ls</code>, <code>cat</code>, <code>grep</code>). <code>Bash(npm *)</code> does <b>not</b> approve <code>npm test &amp;&amp; curl … | sh</code>.</li>
+<li><b>deny</b> and <b>ask</b> apply if <em>any</em> subcommand matches, including inside <code>$( )</code>, subshells and loops. <code>Bash(git clean *)</code> in <code>ask</code> still prompts for <code>cd /tmp &amp;&amp; git clean -f</code>.</li>
+<li>A dangling operator (<code>npm test &amp;&amp;</code>) makes the command unparseable, so allow rules don't approve it.</li>
+</ul>
+<pre><code>{
+  "permissions": {
+    "allow": ["Bash(npm run *)", "Bash(git status)", "Bash(git log *)", "Bash(git diff *)"],
+    "ask":   ["Bash(git push *)"],
+    "deny":  ["Bash(rm -rf *)", "Bash(git push --force *)"]
+  }
+}</code></pre>
+<p>Against these rules, <code>git status &amp;&amp; npm run lint</code> → allow, <code>npm run build; rm -rf dist</code> → deny, <code>git push --force origin main</code> → deny (deny is checked before ask).</p>
+<h2>5. What a Bash rule can't stop</h2>
+<p>A rule matches the text Claude writes, not the program. <code>Bash(rm *)</code> in <code>deny</code> doesn't stop <code>/bin/rm -rf build/</code> or <code>bash -c 'rm -rf build/'</code>. <code>Bash(git push *)</code> doesn't stop <code>git -C . push</code>. Patterns that try to limit <em>arguments</em> (e.g. <code>Bash(curl http://github.com/ *)</code>) are fragile too. Treat deny rules as a speed bump, and add a <a href="../pretooluse-hook-permissiondecision/">PreToolUse hook</a> or a sandbox/container for anything that matters. See also <a href="../deny-rules-shell-bypass/">why Edit() deny rules don't stop shell writes</a>.</p>
+<p>Check your rules: the <a href="../../">Settings Doctor</a> flags <code>Bash(git * main)</code>-style allow rules, <code>Bash(ls*)</code> without a space, mid-pattern <code>:*</code> and ignored <code>Bash(command:…)</code> rules. Its rule tester splits <code>&amp;&amp;</code> / <code>|</code> commands the same way (it doesn't model the built-in read-only list or wrapper stripping like <code>timeout</code>).</p>
+<h2>Related fixes</h2><ul class="rel"><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/deny-rules-shell-bypass/">Your Edit() deny rule doesn't stop `echo &gt; .claude/settings.json`</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/write-permission-rule-ignored/">Write(path) deny rule doesn't protect the file — use Edit(path)</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/permission-rule-precedence/">Which permission rule wins? deny → ask → allow</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/headless-p-mode-permission-denied/">Tool calls get denied in `claude -p` — how to pre-approve them</a></li></ul>
+<div class="box"><strong>Check your whole file in 2 seconds.</strong> The free <a href="https://curpowsto.github.io/claude-settings-doctor/">Settings Doctor</a> runs in your browser (nothing is uploaded) and flags this and ~30 other mistakes with line numbers.<br><a class="cta" href="https://curpowsto.github.io/claude-settings-doctor/">Open the Settings Doctor →</a></div>
+<div class="box"><strong>Running Claude Code unattended?</strong> The <em>Guardrail Kit</em> packages a tested setup: heartbeat loop (PowerShell + bash), budget circuit-breaker Stop hook, protected-paths PreToolUse hook, state.json memory and a hardened settings.json. <a class="cta" href="https://3831154629179.gumroad.com/l/kubetz" rel="noopener">Get the Guardrail Kit ($9) →</a></div>
+<footer>Unofficial community guide, not affiliated with Anthropic. Verify against the <a href="https://code.claude.com/docs/en/settings" rel="nofollow">official settings docs</a>, <a href="https://code.claude.com/docs/en/permissions" rel="nofollow">permissions docs</a> and <a href="https://code.claude.com/docs/en/hooks" rel="nofollow">hooks docs</a>. Last reviewed 2026-12-03. <a href="https://github.com/curpowsto/claude-settings-doctor">Source &amp; corrections</a>.</footer>
+</main>
+</body>
+</html>

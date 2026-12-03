@@ -232,7 +232,7 @@ ${pre(`"command": "\\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/guard.sh"`)}
     title: "Claude Code permissions: deny vs ask vs allow — which rule wins?",
     h1: "Which permission rule wins? deny → ask → allow",
     desc: "How Claude Code resolves allow, ask and deny rules, with Bash prefix examples and a free in-browser rule tester.",
-    related: ["write-permission-rule-ignored", "settings-file-precedence"],
+    related: ["write-permission-rule-ignored", "settings-file-precedence", "claude-code-bash-permission-wildcards"],
     html: `<p>Claude Code evaluates <b>deny first, then ask, then allow</b>. The first list with a matching rule decides; if nothing matches, the current permission mode decides (usually: prompt you).</p>
 ${pre(`"permissions": {
   "allow": ["Bash(npm run test:*)", "Bash(git status)", "Read"],
@@ -242,9 +242,9 @@ ${pre(`"permissions": {
 <ul>
 <li><code>git push --force origin main</code> → <b>deny</b> (deny is checked before ask).</li>
 <li><code>git push origin main</code> → <b>ask</b>.</li>
-<li><code>npm run test:unit</code> → <b>allow</b>.</li>
+<li><code>npm run test -- --watch</code> → <b>allow</b>. But <code>npm run test:unit</code> is <b>not</b> matched: <code>:*</code> means “space, then anything”, exactly like <code>Bash(npm run test *)</code> — see <a href="../claude-code-bash-permission-wildcards/">Bash wildcards</a>.</li>
 </ul>
-<p>Putting the same rule in two lists is a common mistake — the stricter list silently wins. Try any tool call against your own rules in the <a href="../../">rule tester</a>.</p>`,
+<p>Specificity doesn’t matter: a broad deny such as <code>Bash(aws *)</code> also blocks <code>aws s3 ls</code> even if <code>Bash(aws s3 ls)</code> is allowed — an allow rule can’t carve an exception out of a deny. Putting the same rule in two lists is a common mistake — the stricter list silently wins. Try any tool call against your own rules in the <a href="../../">rule tester</a>.</p>`,
   },
   {
     slug: "settings-file-precedence",
@@ -636,6 +636,55 @@ ${pre(`{
       ["How do I set environment variables from a Claude Code hook?", "In a SessionStart hook, append export lines to the file in $CLAUDE_ENV_FILE (echo 'export FOO=bar' >> \"$CLAUDE_ENV_FILE\"). Exporting inside the hook script itself does not affect later commands."],
       ["Can a SessionStart hook block a session?", "No. SessionStart has no decision control; if it exits with code 2 the session still proceeds and stderr is only shown to the user."],
       ["What matchers does SessionStart support?", "startup, resume, clear, compact and fork. The same value is passed on stdin as the source field."],
+    ],
+  },
+  {
+    slug: "claude-code-bash-permission-wildcards",
+    title: "Claude Code Bash permission wildcards: Bash(npm run *), :*, compound commands (tested)",
+    h1: "Claude Code Bash permission rules: how * actually matches",
+    desc: "Why Bash(npm run test:*) doesn't allow npm run test:unit, why Bash(ls*) also allows lsof, why Bash(git * main) allows too much, and how && / | commands are checked. Examples from the docs, checked by tests.",
+    related: ["permission-rule-precedence", "deny-rules-shell-bypass", "headless-p-mode-permission-denied", "write-permission-rule-ignored"],
+    html: `<p>Claude Code matches a <code>Bash(...)</code> rule against the <b>command text</b>. A <code>*</code> matches any text (spaces included) and can go anywhere. A rule with no <code>*</code> matches only that exact command. Most surprises come from <b>where the space goes</b> and from <b>where you put the <code>*</code></b>.</p>
+<h2>Quick reference</h2>
+<table>
+<tr><th>Rule</th><th>Matches</th><th>Does not match</th></tr>
+<tr><td><code>Bash(npm run build)</code></td><td><code>npm run build</code></td><td><code>npm run build --watch</code></td></tr>
+<tr><td><code>Bash(npm run *)</code></td><td><code>npm run build</code>, <code>npm run test --watch</code>, <code>npm run</code></td><td><code>npm install</code></td></tr>
+<tr><td><code>Bash(ls *)</code> = <code>Bash(ls:*)</code></td><td><code>ls</code>, <code>ls -la</code></td><td><code>lsof</code></td></tr>
+<tr><td><code>Bash(ls*)</code></td><td><code>ls -la</code>, <code>lsof</code></td><td></td></tr>
+<tr><td><code>Bash(npm run test:*)</code></td><td><code>npm run test</code>, <code>npm run test -- --watch</code></td><td><code>npm run test:unit</code></td></tr>
+<tr><td><code>Bash(git log * main)</code></td><td><code>git log -5 main</code></td><td><code>git log main</code></td></tr>
+<tr><td><code>Bash(* --version)</code></td><td><code>node --version</code></td><td><code>node -v</code></td></tr>
+</table>
+<h2>1. The space before <code>*</code> is part of the rule</h2>
+<p><code>Bash(ls *)</code> requires a space after <code>ls</code>, so it allows <code>ls -la</code> but not <code>lsof</code>. <code>Bash(ls*)</code> has no space and allows any command that <em>starts with</em> <code>ls</code>. A trailing <code> *</code> that is the rule's only wildcard also matches the bare command, so <code>Bash(git log *)</code> covers plain <code>git log</code>.</p>
+<h2>2. <code>:*</code> is just another way to write <code> *</code></h2>
+<p><code>Bash(npm run test:*)</code> means exactly <code>Bash(npm run test *)</code>. That's why it does <b>not</b> allow <code>npm run test:unit</code>: there's no space after <code>test</code>. To allow every <code>test:*</code> script, write <code>Bash(npm run test:unit)</code> per script, or <code>Bash(npm run *)</code>. Also, <code>:*</code> only works at the very <b>end</b>. In <code>Bash(git:* push)</code> the colon is a literal character and the rule matches no git command.</p>
+<h2>3. Put the <code>*</code> after the subcommand</h2>
+<p>Everything before the first <code>*</code> is what limits the rule. <code>Bash(git log *)</code> allows only <code>git log</code>. <code>Bash(git * main)</code> looks narrow, but it allows <code>git push origin main</code>, <code>git merge main</code> and even <code>git -c core.fsmonitor=&lt;script&gt; diff main</code>. Claude Code warns at startup about allow rules like this.</p>
+<h2>4. Compound commands are split</h2>
+<p>Claude Code understands <code>&amp;&amp;</code>, <code>||</code>, <code>;</code>, <code>|</code>, <code>|&amp;</code>, <code>&amp;</code> and newlines:</p>
+<ul>
+<li><b>allow</b> applies only if <em>every</em> subcommand is allowed (by a rule or because it's a built-in read-only command like <code>ls</code>, <code>cat</code>, <code>grep</code>). <code>Bash(npm *)</code> does <b>not</b> approve <code>npm test &amp;&amp; curl … | sh</code>.</li>
+<li><b>deny</b> and <b>ask</b> apply if <em>any</em> subcommand matches, including inside <code>$( )</code>, subshells and loops. <code>Bash(git clean *)</code> in <code>ask</code> still prompts for <code>cd /tmp &amp;&amp; git clean -f</code>.</li>
+<li>A dangling operator (<code>npm test &amp;&amp;</code>) makes the command unparseable, so allow rules don't approve it.</li>
+</ul>
+${pre(`{
+  "permissions": {
+    "allow": ["Bash(npm run *)", "Bash(git status)", "Bash(git log *)", "Bash(git diff *)"],
+    "ask":   ["Bash(git push *)"],
+    "deny":  ["Bash(rm -rf *)", "Bash(git push --force *)"]
+  }
+}`)}
+<p>Against these rules, <code>git status &amp;&amp; npm run lint</code> → allow, <code>npm run build; rm -rf dist</code> → deny, <code>git push --force origin main</code> → deny (deny is checked before ask).</p>
+<h2>5. What a Bash rule can't stop</h2>
+<p>A rule matches the text Claude writes, not the program. <code>Bash(rm *)</code> in <code>deny</code> doesn't stop <code>/bin/rm -rf build/</code> or <code>bash -c 'rm -rf build/'</code>. <code>Bash(git push *)</code> doesn't stop <code>git -C . push</code>. Patterns that try to limit <em>arguments</em> (e.g. <code>Bash(curl http://github.com/ *)</code>) are fragile too. Treat deny rules as a speed bump, and add a <a href="../pretooluse-hook-permissiondecision/">PreToolUse hook</a> or a sandbox/container for anything that matters. See also <a href="../deny-rules-shell-bypass/">why Edit() deny rules don't stop shell writes</a>.</p>
+<p>Check your rules: the <a href="../../">Settings Doctor</a> flags <code>Bash(git * main)</code>-style allow rules, <code>Bash(ls*)</code> without a space, mid-pattern <code>:*</code> and ignored <code>Bash(command:…)</code> rules. Its rule tester splits <code>&amp;&amp;</code> / <code>|</code> commands the same way (it doesn't model the built-in read-only list or wrapper stripping like <code>timeout</code>).</p>`,
+    faq: [
+      ["Why doesn't Bash(npm run test:*) allow npm run test:unit?", "Because :* is equivalent to a space followed by *. Bash(npm run test:*) is the same rule as Bash(npm run test *), which requires a space after test. Allow the script by its exact name or use Bash(npm run *)."],
+      ["What is the difference between Bash(ls *) and Bash(ls*)?", "The space is part of the rule. Bash(ls *) matches ls and ls -la but not lsof; Bash(ls*) matches any command starting with ls, including lsof."],
+      ["Does a Claude Code allow rule cover commands joined with &&?", "Only if every subcommand is allowed. Claude Code splits on &&, ||, ;, |, |&, & and newlines; deny and ask rules apply if any one subcommand matches."],
+      ["Is Bash(*) the same as Bash?", "Yes. Both match every Bash command, and as a deny rule both remove the Bash tool from Claude's context."],
     ],
   },
   {

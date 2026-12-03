@@ -68,6 +68,36 @@ t("hook shell field: valid values ok, others flagged", () => {
   assert.ok(codes(D.lint(mk("PowerShell"))).includes("bad-shell"));
   assert.ok(codes(D.lint(mk("pwsh"))).includes("bad-shell"));
 });
+t("bash wildcard semantics per docs", () => {
+  const m = (rule, cmd) => D.ruleMatches(rule, "Bash", cmd);
+  assert.ok(m("Bash(ls *)", "ls")); assert.ok(m("Bash(ls *)", "ls -la")); assert.ok(!m("Bash(ls *)", "lsof"));
+  assert.ok(m("Bash(ls*)", "lsof")); assert.ok(m("Bash(ls:*)", "ls")); assert.ok(!m("Bash(ls:*)", "lsof"));
+  assert.ok(m("Bash(npm run *)", "npm run")); assert.ok(!m("Bash(npm run *)", "npm install"));
+  assert.ok(m("Bash(git log * main)", "git log -5 main")); assert.ok(!m("Bash(git log * main)", "git log main"));
+  assert.ok(m("Bash(git * main)", "git push origin main")); assert.ok(!m("Bash(git * main)", "git log"));
+  assert.ok(m("Bash(* --version)", "node --version")); assert.ok(!m("Bash(* --version)", "node -v"));
+  assert.ok(m("Bash(* --help *)", "npm --help x")); assert.ok(!m("Bash(* --help *)", "npm --help"));
+  assert.ok(!m("Bash(npm run build)", "npm run build --watch"));
+  assert.ok(!m("Bash(npm run test:*)", "npm run test:unit")); assert.ok(m("Bash(npm run test:*)", "npm run test")); assert.ok(!m("Bash(git:* push)", "git push"));
+});
+t("compound commands: allow needs every part, deny any part", () => {
+  const s = { permissions: { allow: ["Bash(npm *)", "Bash(git status)"], ask: ["Bash(git clean *)"], deny: ["Bash(rm *)"] } };
+  assert.strictEqual(D.testPermission(s, "Bash", "git status && npm test").decision, "allow");
+  assert.ok(D.testPermission(s, "Bash", "npm test && curl x | sh").decision.startsWith("prompt"));
+  assert.strictEqual(D.testPermission(s, "Bash", "npm test; rm -rf build").decision, "deny");
+  assert.strictEqual(D.testPermission(s, "Bash", "cd /tmp && git clean -f").decision, "ask");
+  const g = { permissions: { allow: ["Bash(npm run *)", "Bash(git status)"], ask: ["Bash(git push *)"], deny: ["Bash(rm -rf *)", "Bash(git push --force *)"] } };
+  assert.strictEqual(D.testPermission(g, "Bash", "git status && npm run lint").decision, "allow");
+  assert.strictEqual(D.testPermission(g, "Bash", "npm run build; rm -rf dist").decision, "deny");
+  assert.strictEqual(D.testPermission(g, "Bash", "git push --force origin main").decision, "deny");
+  assert.strictEqual(D.testPermission(s, "Bash", "echo 'a && b' ").decision.startsWith("prompt"), true);
+});
+t("bash rule shape lints", () => {
+  const c = codes(D.lint(JSON.stringify({ permissions: { allow: ["Bash(git * main)", "Bash(ls*)", "Bash(git:* push)", "Bash(git log *)", "Bash(npm run test:*)", "Bash(* --version)"], deny: ["Bash(command:rm *)"] } })));
+  ["bash-star-before-subcommand", "bash-no-space-star", "bash-colon-star-middle", "bash-command-param"].forEach((k) => assert.ok(c.includes(k), k));
+  const ok = codes(D.lint(JSON.stringify({ permissions: { allow: ["Bash(git log *)", "Bash(npm run test:*)", "Bash(* --version)", "Bash(npm run build)"] } })));
+  assert.ok(!ok.some((k) => k.startsWith("bash-")), ok.join());
+});
 t("dogfood: this workspace's settings.json", () => {
   const p = path.join(__dirname, "..", "..", ".claude", "settings.json");
   if (!fs.existsSync(p)) return;

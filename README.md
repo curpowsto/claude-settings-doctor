@@ -6,10 +6,10 @@ Free, browser-only linter for Claude Code `settings.json` (nothing is uploaded).
 
 - **Broken JSON** — UTF-8 BOM (PowerShell `Set-Content`/`Out-File`), trailing commas, comments, single quotes — with line numbers. An unparseable file silently drops every hook and deny rule in it.
 - **Hooks that never fire** — misspelled/wrong-case events, events outside `hooks`, missing inner `hooks: [...]`, lowercase matchers (`bash`), bad regex, relative script paths, timeouts in ms, `disableAllHooks`.
-- **Permission rules that do nothing** — `Write(path)` rules (path rules for file tools are written as `Edit(path)`), duplicates, rules in both allow and deny, invalid `defaultMode`, `Bash` allowed with no deny guard.
+- **Permission rules that do nothing** — `Write(path)` rules (path rules for file tools are written as `Edit(path)`), duplicates, rules in both allow and deny, invalid `defaultMode`, `Bash` allowed with no deny guard, risky Bash wildcards (`Bash(git * main)`, `Bash(ls*)`, `:*` mid-pattern, `Bash(command:...)`).
 - **Secrets** in committed `env`.
 
-Plus a **permission rule tester** (deny → ask → allow) and [troubleshooting guides](https://curpowsto.github.io/claude-settings-doctor/fix/).
+Plus a **permission rule tester** (deny → ask → allow; Bash wildcards and compound commands like `a && b` handled as documented — [guide](https://curpowsto.github.io/claude-settings-doctor/fix/claude-code-bash-permission-wildcards/)) and [troubleshooting guides](https://curpowsto.github.io/claude-settings-doctor/fix/).
 
 ## Free guardrails for unattended runs
 

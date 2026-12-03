@@ -97,9 +97,31 @@
     return { tool: m[1], spec: m[2] === undefined ? null : m[2] };
   }
 
-  function globToRegex(spec) {
-    // Legacy "prefix:*" form means prefix match.
-    if (/:\*$/.test(spec)) spec = spec.slice(0, -2) + "*";
+  /** Split a shell command on the separators Claude Code recognises (&&, ||, ;, |, |&, &, newline), outside quotes. Approximation. */
+  function splitCompound(cmd) {
+    var parts = [], cur = "", q = null;
+    for (var i = 0; i < cmd.length; i++) {
+      var c = cmd[i];
+      if (q) { cur += c; if (c === q) q = null; continue; }
+      if (c === "'" || c === '"') { q = c; cur += c; continue; }
+      if (c === ";" || c === "\n" || c === "&" || c === "|") {
+        parts.push(cur); cur = "";
+        if ((c === "&" || c === "|") && (cmd[i + 1] === c || (c === "|" && cmd[i + 1] === "&"))) i++;
+        continue;
+      }
+      cur += c;
+    }
+    parts.push(cur);
+    return parts.map(function (x) { return x.trim(); }).filter(function (x) { return x; });
+  }
+
+  function globToRegex(spec, bash) {
+    // "prefix:*" (only at the very end) is equivalent to "prefix *" for Bash.
+    if (/:\*$/.test(spec)) spec = spec.slice(0, -2) + (bash ? " *" : "*");
+    if (bash && / \*$/.test(spec) && spec.indexOf("*") === spec.length - 1) {
+      // A trailing " *" that is the only wildcard also matches the bare command: `Bash(ls *)` matches `ls`, not `lsof`.
+      return new RegExp("^" + spec.slice(0, -2).replace(/[.+?^${}()|[\]\\]/g, "\\$&") + "(?: .*)?$");
+    }
     var re = spec.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*\*/g, "\u0000").replace(/\*/g, ".*").replace(/\u0000/g, ".*");
     return new RegExp("^" + re + "$");
   }
@@ -113,6 +135,7 @@
     }
     if (r.spec === null || r.spec === "*") return true;
     if (arg == null) return false;
+    if (r.tool === "Bash") return globToRegex(r.spec, true).test(String(arg).trim());
     var a = String(arg).replace(/\\/g, "/");
     var s = r.spec.replace(/\\/g, "/");
     return globToRegex(s).test(a);
@@ -121,6 +144,18 @@
   /** Decide a tool call against a permissions block. Precedence: deny > ask > allow. Approximation of Claude Code behaviour. */
   function testPermission(settings, tool, arg) {
     var p = (settings && settings.permissions) || {};
+    if (tool === "Bash" && arg != null) {
+      var subs = splitCompound(String(arg));
+      if (subs.length > 1) {
+        // deny/ask apply if ANY subcommand matches; allow only if EVERY subcommand is allowed.
+        var res = subs.map(function (c) { return testPermission(settings, "Bash", c); });
+        var hit = res.filter(function (x) { return x.decision === "deny"; })[0] || res.filter(function (x) { return x.decision === "ask"; })[0];
+        if (hit) return { decision: hit.decision, rule: hit.rule };
+        if (res.every(function (x) { return x.decision === "allow"; })) return { decision: "allow", rule: res.map(function (x) { return x.rule; }).join(" + ") };
+        var miss = subs.filter(function (c, i) { return res[i].decision !== "allow"; });
+        return { decision: "prompt (compound command: every part must be allowed; not allowed: " + miss.join(" / ") + " — built-in read-only commands like ls/cat/grep are exempt)", rule: null };
+      }
+    }
     var order = ["deny", "ask", "allow"];
     for (var k = 0; k < order.length; k++) {
       var list = Array.isArray(p[order[k]]) ? p[order[k]] : [];
@@ -157,6 +192,13 @@
         var pr = parseRule(r);
         if (!pr) out.push(issue("error", "bad-rule-syntax", "Unparseable rule `" + r + "` in `" + list + "`.", "Format: `Tool` or `Tool(specifier)`, e.g. `Bash(npm run test:*)`, `Edit(src/**)`."));
         else if (/\(\s*\)$/.test(r)) out.push(issue("warning", "empty-specifier", "Empty specifier in `" + r + "`.", "Use `" + pr.tool + "` to match everything, or add a pattern."));
+        if (pr && pr.tool === "Bash" && pr.spec) {
+          var sp = pr.spec;
+          if (/:\*./.test(sp)) out.push(issue("warning", "bash-colon-star-middle", "`" + r + "`: `:*` is only recognised at the END of a pattern.", "Here the colon is a literal character, so the rule matches nothing useful. Use a space-separated `*`, e.g. `Bash(git push *)`."));
+          if (/^command:/.test(sp)) out.push(issue("warning", "bash-command-param", "`" + r + "` is ignored by Claude Code (bypassable via compound commands).", "Write the pattern directly: `Bash(rm *)`."));
+          if (list === "allow" && /^[^\s*]+ \*\s+\S/.test(sp)) out.push(issue("warning", "bash-star-before-subcommand", "`" + r + "` puts `*` before the subcommand.", "Everything before the first `*` is what limits the rule, so `" + r + "` allows far more than it looks (e.g. `git -c core.fsmonitor=<script> diff main` matches `Bash(git * main)`). Put the `*` after the subcommand: `Bash(git log *)`."));
+          if (/^[A-Za-z0-9_.\-]+\*$/.test(sp)) out.push(issue("info", "bash-no-space-star", "`" + r + "` has no space before `*`, so it also matches longer command names (`Bash(ls*)` matches `lsof`).", "If you meant the command and its arguments, write `Bash(" + sp.slice(0, -1) + " *)`."));
+        }
         if (seen[r] && seen[r] !== list) out.push(issue("warning", "conflicting-rule", "Rule `" + r + "` appears in both `" + seen[r] + "` and `" + list + "`.", "deny wins over ask, ask wins over allow. Keep it in one list."));
         seen[r] = seen[r] || list;
       });
