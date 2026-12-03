@@ -64,6 +64,7 @@ claude mcp add --scope project --transport http notion https://mcp.notion.com/mc
 <tr><td><code>mcp__*</code> in <code>deny</code></td><td>denies every MCP tool</td></tr>
 <tr><td><code>mcp__*</code>, <code>*</code>, <code>mcp__git*__get_issue</code> in <code>allow</code></td><td><b>skipped</b>: allow globs need a literal <code>mcp__&lt;server&gt;__</code> prefix</td></tr>
 <tr><td><code>mcp__github__create_issue(*)</code></td><td><b>skipped</b>: any <code>mcp__</code> rule with parentheses is ignored</td></tr>
+<tr><td><code>mcp__reports</code> / <code>mcp__reports__v2</code> in <code>allow</code>, server named <code>reports__v2</code></td><td><b>no match</b>: allow reads them as server <code>reports</code>. Use <code>mcp__reports__v2__*</code>. (As deny/ask they do cover that server.)</td></tr>
 </table>
 <pre><code>{
   "permissions": {

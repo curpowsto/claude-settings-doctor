@@ -113,6 +113,13 @@ t("mcp rules per permissions docs", () => {
   assert.strictEqual(tp({ deny: ["*"] }, "Read"), "deny");
   // parentheses -> rule skipped
   assert.ok(tp({ deny: ["mcp__github__create_issue(*)"] }, "mcp__github__create_issue").startsWith("prompt"));
+  // server name containing "__" (docs: permissions > MCP): bare names don't match as allow, do as deny/ask
+  assert.ok(tp({ allow: ["mcp__reports"] }, "mcp__reports__v2__list").startsWith("prompt"));
+  assert.ok(tp({ allow: ["mcp__reports__v2"] }, "mcp__reports__v2__list").startsWith("prompt"));
+  assert.strictEqual(tp({ allow: ["mcp__reports__v2__*"] }, "mcp__reports__v2__list"), "allow");
+  assert.strictEqual(tp({ deny: ["mcp__reports"] }, "mcp__reports__v2__list"), "deny");
+  assert.strictEqual(tp({ ask: ["mcp__reports__v2"] }, "mcp__reports__v2__list"), "ask");
+  assert.strictEqual(tp({ allow: ["mcp__reports"] }, "mcp__reports__list"), "allow");
 });
 t("mcp lints", () => {
   const c = codes(D.lint(JSON.stringify({ mcpServers: { x: { command: "npx" } }, enabledMcpjsonServers: "github", enableAllProjectMcpServers: "true",

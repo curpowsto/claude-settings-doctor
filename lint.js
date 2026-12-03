@@ -136,7 +136,7 @@
     return cut <= 0 || rest.slice(0, cut).indexOf("*") >= 0;
   }
 
-  function ruleMatches(rule, tool, arg) {
+  function ruleMatches(rule, tool, arg, isAllow) {
     var r = parseRule(rule);
     if (!r) return false;
     // mcp__ rules with parentheses are skipped when the settings file loads.
@@ -147,8 +147,12 @@
       return r.spec === null || r.spec === "*" ? true : ruleMatches(tool + "(" + r.spec + ")", tool, arg);
     }
     if (r.tool !== tool) {
-      // mcp__server matches all tools of that server
+      // mcp__server matches all tools of that server. As an ALLOW rule the bare name is read as server = first
+      // segment, so `mcp__reports` does not cover tools of a server named `reports__v2` (docs: permissions > MCP);
+      // as deny/ask it covers them.
       if (!(tool.indexOf("mcp__") === 0 && r.spec === null && (tool === r.tool || tool.indexOf(r.tool + "__") === 0))) return false;
+      if (isAllow && tool !== r.tool && r.tool.slice(5).indexOf("__") < 0 && tool.slice(r.tool.length + 2).indexOf("__") >= 0) return false;
+      if (isAllow && tool !== r.tool && r.tool.slice(5).indexOf("__") >= 0) return false;
     }
     if (r.spec === null || r.spec === "*") return true;
     if (arg == null) return false;
@@ -179,7 +183,7 @@
       for (var i = 0; i < list.length; i++) {
         if (typeof list[i] !== "string") continue;
         if (order[k] === "allow" && isUnanchoredAllowGlob(list[i])) continue;
-        if (ruleMatches(list[i], tool, arg)) return { decision: order[k], rule: list[i] };
+        if (ruleMatches(list[i], tool, arg, order[k] === "allow")) return { decision: order[k], rule: list[i] };
       }
     }
     return { decision: "prompt (no rule matched; defaultMode=" + (p.defaultMode || "default") + ")", rule: null };
