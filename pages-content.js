@@ -506,4 +506,66 @@ ${pre(`{
       ["Why do file paths in my Claude Code hook input have backslashes?", "On Windows the paths arrive with backslash separators even when the hook runs under Git Bash. Normalise them before pattern matching."],
     ],
   },
+  {
+    slug: "userpromptsubmit-hook-add-context-block-prompt",
+    title: "Claude Code UserPromptSubmit hook: add context or block a prompt (tested example)",
+    h1: "UserPromptSubmit hook: inject context into every prompt, or block one",
+    desc: "How a Claude Code UserPromptSubmit hook adds context (plain stdout or additionalContext) or blocks a prompt (exit 2 or decision: block). Includes a tested Python hook that stops pasted API keys and adds the git branch.",
+    related: ["stop-hook-infinite-loop", "pretooluse-hook-permissiondecision", "hooks-not-firing", "hooks-windows-git-bash-powershell"],
+    html: `<p><code>UserPromptSubmit</code> runs when you submit a prompt, <b>before Claude sees it</b>. The hook gets JSON on stdin with the prompt text in the <code>prompt</code> field (plus <code>session_id</code>, <code>cwd</code>, <code>hook_event_name</code> and the other common fields). It can do two useful things: <b>add context</b> for Claude, or <b>block</b> the prompt.</p>
+<h2>Add context</h2>
+<ul>
+<li><b>Plain stdout, exit 0:</b> whatever the hook prints is added as context Claude can see. Simplest option.</li>
+<li><b>JSON, exit 0:</b> print a single JSON object: <code>{"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "..."}}</code>. Use this when you also want other JSON fields; any debug output must then go to stderr.</li>
+</ul>
+<p>Write context as plain facts ("Current git branch: main"), not as commands to the model. Keep it short: large outputs get truncated.</p>
+<h2>Block the prompt</h2>
+<ul>
+<li><b>Exit 2:</b> the prompt is blocked; your stderr is the message shown to the user.</li>
+<li><b>JSON, exit 0:</b> <code>{"decision": "block", "reason": "..."}</code> at the top level (not inside <code>hookSpecificOutput</code>). The <code>reason</code> is shown to the user — it is not added to Claude's context.</li>
+<li><b>Exit 1 (or any other code)</b> is a non-blocking error: the prompt goes through.</li>
+</ul>
+<h2>Tested example: stop pasted secrets, add the branch</h2>
+${pre(`# .claude/hooks/prompt_guard.py  - UserPromptSubmit hook
+import json, re, subprocess, sys
+data = json.load(sys.stdin)
+prompt = data.get("prompt", "")
+SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16})")
+if SECRET.search(prompt):
+    print(json.dumps({"decision": "block",
+                      "reason": "Prompt blocked: it looks like it contains an API key or token. Remove it and use an env var instead."}))
+    sys.exit(0)
+try:
+    branch = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=data.get("cwd") or None,
+                            capture_output=True, text=True, timeout=5).stdout.strip()
+except Exception:
+    branch = ""
+if branch:
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
+                                             "additionalContext": "Current git branch: " + branch}}))
+sys.exit(0)`)}
+${pre(`{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [ { "type": "command",
+          "command": "python \\"$CLAUDE_PROJECT_DIR/.claude/hooks/prompt_guard.py\\"",
+          "timeout": 10 } ] }
+    ]
+  }
+}`)}
+<p>Caveat: blocking stops the prompt from reaching Claude, but the official docs note a blocked prompt can still end up in the local transcript/history — it is a guard against <i>sending</i> secrets, not a way to keep them off disk.</p>
+<h2>Gotchas</h2>
+<ul>
+<li><b>No matcher:</b> <code>UserPromptSubmit</code> fires on every prompt; a <code>matcher</code> field on it is silently ignored. Filter inside the script.</li>
+<li><b>Keep it fast:</b> the hook runs before every single prompt. If it times out, it is cancelled and its output (including <code>additionalContext</code>) is discarded. Set an explicit <code>timeout</code> (seconds).</li>
+<li><b>One JSON object only:</b> JSON output is only parsed when stdout is exactly one JSON object. A stray <code>print()</code> turns it into plain-text context instead.</li>
+<li><b>Windows:</b> the command runs in Git Bash (or PowerShell without it) — see the Windows guide.</li>
+</ul>
+<p>Paste your settings into the <a href="../../">Settings Doctor</a> to check the hook structure and catch a misplaced <code>matcher</code>.</p>`,
+    faq: [
+      ["How do I add context to every prompt in Claude Code?", "Use a UserPromptSubmit hook. On exit 0, plain stdout is added as context, or print {\"hookSpecificOutput\": {\"hookEventName\": \"UserPromptSubmit\", \"additionalContext\": \"...\"}}."],
+      ["How do I block a prompt with a Claude Code hook?", "In a UserPromptSubmit hook, exit with code 2 (stderr is shown to the user) or print {\"decision\": \"block\", \"reason\": \"...\"} and exit 0. The reason is shown to the user, not added to Claude's context."],
+      ["Does UserPromptSubmit support a matcher?", "No. It fires on every prompt and a matcher field is silently ignored; filter on the prompt field inside your script."],
+    ],
+  },
 ];
