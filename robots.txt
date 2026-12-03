@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://wangsheng190331-crypto.github.io/claude-settings-doctor/sitemap.xml

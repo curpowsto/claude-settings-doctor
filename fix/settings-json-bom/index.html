@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude Code settings.json BOM from PowerShell — fix 'Unexpected token'</title>
+<meta name="description" content="Windows PowerShell 5.1 writes a UTF-8 byte order mark that can break Claude Code settings.json. How to detect and remove it.">
+<link rel="canonical" href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/settings-json-bom/">
+<meta property="og:title" content="Claude Code settings.json BOM from PowerShell — fix 'Unexpected token'">
+<meta property="og:description" content="Windows PowerShell 5.1 writes a UTF-8 byte order mark that can break Claude Code settings.json. How to detect and remove it.">
+<meta property="og:type" content="article">
+<style>:root{--bg:#0f1115;--fg:#e6e6e6;--mut:#9aa0a6;--card:#171a21;--bd:#2a2f3a;--acc:#d97757}
+*{box-sizing:border-box}body{margin:0;font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:780px;margin:0 auto;padding:24px 16px 64px}h1{font-size:1.6rem;line-height:1.3}h2{font-size:1.15rem;margin-top:1.8em}
+a{color:var(--acc)}code{background:#232833;padding:1px 4px;border-radius:3px;font-size:.92em}
+pre{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:12px;overflow:auto;font:13px/1.5 ui-monospace,Consolas,monospace}
+pre code{background:none;padding:0}.cta{display:inline-block;background:var(--acc);color:#fff;padding:10px 16px;border-radius:8px;font-weight:600;text-decoration:none;margin:8px 0}
+.box{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px 16px;margin-top:24px}nav{font-size:.9rem;color:var(--mut)}footer{color:var(--mut);font-size:.85rem;margin-top:48px}
+ul.rel li{margin:4px 0}</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Does a BOM break Claude Code settings.json?","acceptedAnswer":{"@type":"Answer","text":"A UTF-8 BOM makes the file invalid for strict JSON parsers. Remove it by re-saving as UTF-8 without BOM, e.g. [System.IO.File]::WriteAllText with New-Object System.Text.UTF8Encoding $false."}}]}</script>
+</head>
+<body>
+<main>
+<nav><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/">Claude Code Settings Doctor</a> › <a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/">Fixes</a></nav>
+<h1>settings.json starts with a BOM (PowerShell Set-Content / Out-File)</h1>
+<p>Windows PowerShell 5.1's <code>Set-Content -Encoding utf8</code>, <code>Out-File</code> and <code>&gt;</code> write a <b>UTF-8 BOM</b> (bytes <code>EF BB BF</code>) at the start of the file. It's invisible in most editors, but strict JSON parsers reject it — and when a settings file is rejected, <b>every hook and permission rule in it is gone</b>, including your deny rules.</p>
+<h2>Detect</h2>
+<pre><code># PowerShell
+[System.IO.File]::ReadAllBytes(".claude\settings.json")[0..2]   # 239 187 191 = BOM
+# Git Bash / macOS / Linux
+head -c 3 .claude/settings.json | od -An -tx1                     # ef bb bf = BOM</code></pre>
+<h2>Fix</h2>
+<pre><code># PowerShell 5.1 — rewrite without BOM
+$p = Resolve-Path .claude\settings.json
+$t = [System.IO.File]::ReadAllText($p)
+[System.IO.File]::WriteAllText($p, $t.TrimStart([char]0xFEFF), (New-Object System.Text.UTF8Encoding $false))</code></pre>
+<p>In VS Code: click the encoding in the status bar → <i>Save with Encoding</i> → <i>UTF-8</i> (not "UTF-8 with BOM"). PowerShell 7+ defaults to BOM-less UTF-8.</p>
+<h2>Prevent</h2>
+<p>If a script or agent edits your settings, write files with <code>[System.IO.File]::WriteAllText</code> and a BOM-less encoder, and lint the result before trusting it. Also watch for <code>-replace</code> rewrites that accidentally duplicate rules.</p>
+<h2>Related fixes</h2><ul class="rel"><li><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/hooks-not-firing/">Claude Code hooks not firing — an 8-point checklist</a></li><li><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/write-permission-rule-ignored/">Write(path) deny rule doesn't protect the file — use Edit(path)</a></li><li><a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/fix/trailing-comma-comments/">Trailing commas and comments in settings.json</a></li></ul>
+<div class="box"><strong>Check your whole file in 2 seconds.</strong> The free <a href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/">Settings Doctor</a> runs in your browser (nothing is uploaded) and flags this and ~30 other mistakes with line numbers.<br><a class="cta" href="https://wangsheng190331-crypto.github.io/claude-settings-doctor/">Open the Settings Doctor →</a></div>
+<div class="box"><strong>Running Claude Code unattended?</strong> A guardrail kit (heartbeat loop, budget circuit-breaker Stop hook, state.json memory, hardened settings) is in progress. <a href="https://github.com/wangsheng190331-crypto/claude-settings-doctor/issues/1">👍 the waitlist issue</a> to be notified.</div>
+<footer>Unofficial community guide, not affiliated with Anthropic. Verify against the <a href="https://code.claude.com/docs/en/settings" rel="nofollow">official settings docs</a>, <a href="https://code.claude.com/docs/en/permissions" rel="nofollow">permissions docs</a> and <a href="https://code.claude.com/docs/en/hooks" rel="nofollow">hooks docs</a>. Last reviewed 2026-12-03. <a href="https://github.com/wangsheng190331-crypto/claude-settings-doctor">Source &amp; corrections</a>.</footer>
+</main>
+</body>
+</html>
