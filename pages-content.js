@@ -569,11 +569,81 @@ ${pre(`{
     ],
   },
   {
+    slug: "sessionstart-hook-load-context-env-vars",
+    title: "Claude Code SessionStart hook: load context and set env vars (tested example)",
+    h1: "SessionStart hook: load project context and persist env vars with CLAUDE_ENV_FILE",
+    desc: "How a Claude Code SessionStart hook adds context at session start (plain stdout or additionalContext), which matchers exist (startup, resume, clear, compact, fork), how CLAUDE_ENV_FILE persists env vars, and why exit 2 can't block. Tested bash example.",
+    related: ["claude-code-hooks-examples", "userpromptsubmit-hook-add-context-block-prompt", "hooks-not-firing", "hooks-windows-git-bash-powershell", "hook-relative-path"],
+    html: `<p><code>SessionStart</code> runs when Claude Code starts a new session or resumes one. It is the right place to load <b>project context</b> (current branch, open TODOs, recent commits) and to <b>set environment variables</b> for the shell commands Claude runs later. It is <i>context only</i>: it cannot block anything.</p>
+<h2>Matchers: when it fires</h2>
+<table>
+<tr><th>Matcher</th><th>Fires on</th></tr>
+<tr><td><code>startup</code></td><td>a new session</td></tr>
+<tr><td><code>resume</code></td><td><code>--resume</code>, <code>--continue</code> or <code>/resume</code></td></tr>
+<tr><td><code>clear</code></td><td><code>/clear</code></td></tr>
+<tr><td><code>compact</code></td><td>auto or manual compaction</td></tr>
+<tr><td><code>fork</code></td><td>a session forked from an existing one</td></tr>
+</table>
+<p>The same value arrives on stdin as <code>source</code>. Re-adding context after <code>compact</code> is the classic use: compaction can drop details you loaded at startup. Matchers are case-sensitive (<code>Startup</code> matches nothing).</p>
+<h2>Adding context</h2>
+<ul>
+<li><b>Plain stdout, exit 0:</b> Claude Code adds a SessionStart hook's plain-text stdout to Claude's context. Simplest option.</li>
+<li><b>JSON, exit 0:</b> <code>{"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "..."}}</code> — use it when you also want fields like <code>sessionTitle</code>.</li>
+<li>Output is capped at <b>10,000 characters</b>; keep it to facts Claude actually needs.</li>
+</ul>
+<h2>Persisting env vars: CLAUDE_ENV_FILE</h2>
+<p>A hook runs in its own process, so <code>export FOO=bar</code> inside the script does nothing for later Bash tool calls. Instead, SessionStart hooks get a <code>CLAUDE_ENV_FILE</code> path: append <code>export</code> lines to it (use <code>&gt;&gt;</code>, not <code>&gt;</code>, so you don't wipe variables written by other hooks).</p>
+<h2>Tested example: branch + TODO count + env vars</h2>
+${pre(`#!/usr/bin/env bash
+# .claude/hooks/session_context.sh  - SessionStart hook
+input=$(cat)
+source=$(printf '%s' "$input" | grep -o '"source" *: *"[a-z]*"' | grep -o '[a-z]*"$' | tr -d '"')
+if [ -n "$CLAUDE_ENV_FILE" ] && [ "$source" = "startup" ]; then
+  echo 'export NODE_ENV=development' >> "$CLAUDE_ENV_FILE"
+  echo 'export PATH="$PATH:./node_modules/.bin"' >> "$CLAUDE_ENV_FILE"
+fi
+cd "$CLAUDE_PROJECT_DIR" 2>/dev/null || exit 0
+branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null) || exit 0
+echo "Session source: $source"
+echo "Current git branch: $branch"
+echo "Uncommitted files: $(git status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+echo "Recent commits:"
+git log --oneline -n 3 2>/dev/null
+exit 0`)}
+${pre(`{
+  "hooks": {
+    "SessionStart": [
+      { "matcher": "startup|resume|compact",
+        "hooks": [ { "type": "command",
+          "command": "bash \\"$CLAUDE_PROJECT_DIR/.claude/hooks/session_context.sh\\"",
+          "timeout": 15 } ] }
+    ]
+  }
+}`)}
+<p>It writes env vars only on <code>startup</code> (so they are not appended again on every resume), prints plain-text context, and prints nothing outside a git repo. No <code>jq</code> needed.</p>
+<h2>Gotchas</h2>
+<ul>
+<li><b>Exit 2 does not block.</b> For SessionStart the session proceeds and stderr is only shown to you. Don't use it as a guard.</li>
+<li><b>Only <code>command</code> and <code>mcp_tool</code> hooks</b> are supported. At launch (including <code>--continue</code>/<code>--resume</code>) MCP servers are not ready yet, so <code>mcp_tool</code> hooks are skipped — use a <code>command</code> hook for anything needed at startup.</li>
+<li><b>It delays your first prompt:</b> Claude Code waits for synchronous SessionStart hooks before sending it. Keep the hook fast and set a <code>timeout</code> (seconds; the default for command hooks is 600).</li>
+<li><b><code>model</code> can be missing</b> from the input (e.g. after <code>/clear</code>) — check before reading it.</li>
+<li><b>Windows / PowerShell:</b> PowerShell commands only read a restricted subset of <code>CLAUDE_ENV_FILE</code>; a line like <code>export PATH="$PATH:..."</code> makes them receive <i>none</i> of the variables (bash commands still get all). See the <a href="../hooks-windows-git-bash-powershell/">Windows hooks guide</a>.</li>
+<li><b>Don't confuse it with SessionEnd:</b> SessionEnd runs at exit, can't block either, and has a very short shared time budget (1.5 s by default).</li>
+</ul>
+<p>Paste your settings into the <a href="../../">Settings Doctor</a> to check the hook nesting, matcher case and script paths.</p>`,
+    faq: [
+      ["How do I add context when a Claude Code session starts?", "Use a SessionStart hook. On exit 0 its plain-text stdout is added to Claude's context, or print {\"hookSpecificOutput\": {\"hookEventName\": \"SessionStart\", \"additionalContext\": \"...\"}}. Output is capped at 10,000 characters."],
+      ["How do I set environment variables from a Claude Code hook?", "In a SessionStart hook, append export lines to the file in $CLAUDE_ENV_FILE (echo 'export FOO=bar' >> \"$CLAUDE_ENV_FILE\"). Exporting inside the hook script itself does not affect later commands."],
+      ["Can a SessionStart hook block a session?", "No. SessionStart has no decision control; if it exits with code 2 the session still proceeds and stderr is only shown to the user."],
+      ["What matchers does SessionStart support?", "startup, resume, clear, compact and fork. The same value is passed on stdin as the source field."],
+    ],
+  },
+  {
     slug: "claude-code-hooks-examples",
     title: "Claude Code hooks examples: 4 tested recipes (PreToolUse, PostToolUse, Stop, UserPromptSubmit)",
     h1: "Claude Code hooks examples: 4 tested, copy-paste recipes",
     desc: "Working Claude Code hook examples with tests: block rm -rf (PreToolUse), auto-format on edit (PostToolUse), don't stop until tests pass (Stop), block pasted secrets (UserPromptSubmit). Which events can block and how.",
-    related: ["pretooluse-hook-permissiondecision", "posttooluse-format-on-save", "stop-hook-infinite-loop", "userpromptsubmit-hook-add-context-block-prompt", "hooks-not-firing", "hooks-windows-git-bash-powershell"],
+    related: ["pretooluse-hook-permissiondecision", "posttooluse-format-on-save", "stop-hook-infinite-loop", "userpromptsubmit-hook-add-context-block-prompt", "sessionstart-hook-load-context-env-vars", "hooks-not-firing", "hooks-windows-git-bash-powershell"],
     html: `<p>Each recipe below has its own guide with the full script, the <code>settings.json</code> snippet and the gotchas. The scripts for the PreToolUse, Stop and UserPromptSubmit recipes are extracted from the published pages and run by a test script in the <a href="https://github.com/curpowsto/claude-settings-doctor">public repo</a> on every update.</p>
 <h2>The recipes</h2>
 <ul class="rel">
@@ -581,6 +651,7 @@ ${pre(`{
 <li><a href="../posttooluse-format-on-save/"><b>PostToolUse</b>: run Prettier on every file Claude edits</a> — reads <code>tool_input.file_path</code>; includes a no-<code>jq</code> Node version for Windows.</li>
 <li><a href="../stop-hook-infinite-loop/"><b>Stop</b>: don't finish until tests pass</a> — blocks once, then respects <code>stop_hook_active</code> so it can't loop forever.</li>
 <li><a href="../userpromptsubmit-hook-add-context-block-prompt/"><b>UserPromptSubmit</b>: block pasted API keys, add the git branch</a> — <code>decision: "block"</code> plus <code>additionalContext</code>.</li>
+<li><a href="../sessionstart-hook-load-context-env-vars/"><b>SessionStart</b>: load branch/commit context, set env vars</a> — plain stdout as context, <code>CLAUDE_ENV_FILE</code> for env vars (context only, can't block).</li>
 </ul>
 <h2>Which event can stop what?</h2>
 <table>
@@ -589,6 +660,7 @@ ${pre(`{
 <tr><td><code>PostToolUse</code></td><td>after a tool succeeded</td><td>can't undo the call; feedback goes back to Claude</td></tr>
 <tr><td><code>Stop</code></td><td>Claude is about to end its turn</td><td>exit 2, or <code>decision: "block"</code> &rarr; Claude keeps working</td></tr>
 <tr><td><code>UserPromptSubmit</code></td><td>you submit a prompt</td><td>exit 2, or <code>decision: "block"</code> &rarr; prompt never reaches Claude</td></tr>
+<tr><td><code>SessionStart</code></td><td>session starts/resumes</td><td>none &mdash; context only; exit 2 just shows stderr</td></tr>
 </table>
 <p>Exit code 1 (or any code other than 0 and 2) is a <b>non-blocking</b> error for these events — a common reason a "guard" hook silently lets everything through.</p>
 <h2>Three mistakes that break every recipe</h2>
