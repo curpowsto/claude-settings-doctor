@@ -203,6 +203,8 @@
     if (perm.defaultMode !== undefined && DEFAULT_MODES.indexOf(perm.defaultMode) < 0) {
       out.push(issue("warning", "bad-default-mode", "Unrecognised `permissions.defaultMode`: " + JSON.stringify(perm.defaultMode), "Known modes: " + DEFAULT_MODES.join(", ") + ". An unrecognised mode may be ignored."));
     }
+    if (perm.additionalDirectories !== undefined && (!Array.isArray(perm.additionalDirectories) || perm.additionalDirectories.some(function (d) { return typeof d !== "string"; })))
+      out.push(issue("error", "additional-dirs-type", "`permissions.additionalDirectories` must be an array of path strings.", "Example: \"additionalDirectories\": [\"../shared-lib/\"]."));
     var seen = {};
     ["allow", "deny", "ask"].forEach(function (list) {
       if (perm[list] === undefined) return;
@@ -223,6 +225,13 @@
           if (/^command:/.test(sp)) out.push(issue("warning", "bash-command-param", "`" + r + "` is ignored by Claude Code (bypassable via compound commands).", "Write the pattern directly: `Bash(rm *)`."));
           if (list === "allow" && /^[^\s*]+ \*\s+\S/.test(sp)) out.push(issue("warning", "bash-star-before-subcommand", "`" + r + "` puts `*` before the subcommand.", "Everything before the first `*` is what limits the rule, so `" + r + "` allows far more than it looks (e.g. `git -c core.fsmonitor=<script> diff main` matches `Bash(git * main)`). Put the `*` after the subcommand: `Bash(git log *)`."));
           if (/^[A-Za-z0-9_.\-]+\*$/.test(sp)) out.push(issue("info", "bash-no-space-star", "`" + r + "` has no space before `*`, so it also matches longer command names (`Bash(ls*)` matches `lsof`).", "If you meant the command and its arguments, write `Bash(" + sp.slice(0, -1) + " *)`."));
+        }
+        if (pr && /^(Read|Edit)$/.test(pr.tool) && pr.spec) {
+          var ps = pr.spec;
+          if (/^\/(Users|home|etc|var|tmp|opt|root|usr|private|mnt|srv|Volumes)(\/|$)/.test(ps)) out.push(issue("warning", "path-single-slash-absolute", "`" + r + "` looks like an absolute path, but a single leading `/` is NOT filesystem-absolute.",
+            "In Read/Edit rules `/path` is relative to the settings source (the project root for project settings, ~/.claude for user settings). For an absolute path use a double slash: `" + pr.tool + "(/" + ps + ")`. Use `~/` for your home directory."));
+          if (/^[A-Za-z]:[\\\/]/.test(ps) || ps.indexOf("\\") >= 0) out.push(issue("warning", "path-windows-style", "`" + r + "` uses a Windows drive letter or backslashes.",
+            "Path rules use gitignore-style forward-slash paths. Write absolute Windows paths as `//c/Users/me/**` (drive letter after `//`), or use `~/` / project-relative paths."));
         }
         if (seen[r] && seen[r] !== list) out.push(issue("warning", "conflicting-rule", "Rule `" + r + "` appears in both `" + seen[r] + "` and `" + list + "`.", "deny wins over ask, ask wins over allow. Keep it in one list."));
         seen[r] = seen[r] || list;
@@ -362,7 +371,9 @@
       return finish(out, settings, "mcp.json");
     }
     Object.keys(settings).forEach(function (k) {
-      if (KNOWN_TOP_KEYS.indexOf(k) < 0) {
+      if (k === "additionalDirectories" || k === "defaultMode") {
+        out.push(issue("warning", "perm-key-at-root", "`" + k + "` is at the top level — it belongs inside `permissions`.", "Move it to { \"permissions\": { \"" + k + "\": ... } }. At the top level it is ignored."));
+      } else if (KNOWN_TOP_KEYS.indexOf(k) < 0) {
         var s = closest(k, KNOWN_TOP_KEYS.concat(HOOK_EVENTS));
         var isEvent = HOOK_EVENTS.indexOf(k) >= 0 || HOOK_EVENTS.indexOf(s) >= 0;
         out.push(issue(isEvent ? "error" : "info", isEvent ? "event-at-root" : "unknown-key",

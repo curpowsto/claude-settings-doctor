@@ -137,6 +137,8 @@ ${pre(`"deny": [
 <li><code>Edit(docs/**)</code> / <code>Edit(./.env)</code> — relative to the current directory.</li>
 <li><code>Edit(~/.ssh/**)</code> — relative to your home directory.</li>
 <li><code>Edit(//etc/hosts)</code> — absolute path (note the double slash). A single leading <code>/</code> is <em>not</em> filesystem-absolute.</li>
+<li><code>Edit(/src/**)</code> — relative to the settings source: the project root for project settings, <code>~/.claude</code> for user settings. So <code>Read(/Users/me/.ssh/**)</code> protects <code>&lt;project&gt;/Users/me/.ssh</code>, not your real SSH keys.</li>
+<li>Windows: use forward slashes and the drive letter after <code>//</code>, e.g. <code>Read(//c/**/.env)</code>. <code>C:\…</code> paths with backslashes are not gitignore-style patterns.</li>
 </ul>
 <p>Also protect critical files with a <code>PreToolUse</code> hook that exits with code 2 — defence in depth if a rule is ever mistyped. The Settings Doctor flags every <code>Write(path)</code> / <code>MultiEdit(path)</code> rule automatically.</p>`,
     faq: [["Why doesn't my Write() deny rule work in Claude Code?", "Claude Code applies path-based rules for file-editing tools through Edit(...). Replace Write(path) with Edit(path); it covers both edits and full-file writes."]],

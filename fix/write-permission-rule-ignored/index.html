@@ -41,6 +41,8 @@ ul.rel li{margin:4px 0}table{border-collapse:collapse;width:100%;font-size:.92re
 <li><code>Edit(docs/**)</code> / <code>Edit(./.env)</code> — relative to the current directory.</li>
 <li><code>Edit(~/.ssh/**)</code> — relative to your home directory.</li>
 <li><code>Edit(//etc/hosts)</code> — absolute path (note the double slash). A single leading <code>/</code> is <em>not</em> filesystem-absolute.</li>
+<li><code>Edit(/src/**)</code> — relative to the settings source: the project root for project settings, <code>~/.claude</code> for user settings. So <code>Read(/Users/me/.ssh/**)</code> protects <code>&lt;project&gt;/Users/me/.ssh</code>, not your real SSH keys.</li>
+<li>Windows: use forward slashes and the drive letter after <code>//</code>, e.g. <code>Read(//c/**/.env)</code>. <code>C:…</code> paths with backslashes are not gitignore-style patterns.</li>
 </ul>
 <p>Also protect critical files with a <code>PreToolUse</code> hook that exits with code 2 — defence in depth if a rule is ever mistyped. The Settings Doctor flags every <code>Write(path)</code> / <code>MultiEdit(path)</code> rule automatically.</p>
 <h2>Related fixes</h2><ul class="rel"><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/settings-json-bom/">settings.json starts with a BOM (PowerShell Set-Content / Out-File)</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/permission-rule-precedence/">Which permission rule wins? deny → ask → allow</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/settings-file-precedence/">Which settings.json wins? Locations and precedence</a></li></ul>

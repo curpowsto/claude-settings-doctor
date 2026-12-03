@@ -149,6 +149,14 @@ t(".mcp.json mode", () => {
   assert.strictEqual(D.lint(JSON.stringify({ mcpServers: {}, permissions: {} })).kind, "settings");
   assert.ok(D.lint(JSON.stringify({ mcpServers: [] })).issues.some((i) => i.code === "mcp-servers-type"));
 });
+t("path anchors + additionalDirectories", () => {
+  const codes = (o) => D.lint(JSON.stringify(o)).issues.map((i) => i.code);
+  const c = codes({ additionalDirectories: ["../x"], permissions: { deny: ["Read(/Users/me/.ssh/**)", "Edit(C:\\secrets\\**)", "Read(/etc/passwd)"], additionalDirectories: "../x" } });
+  ["path-single-slash-absolute", "path-windows-style", "additional-dirs-type", "perm-key-at-root"].forEach((k) => assert.ok(c.includes(k), k));
+  assert.strictEqual(c.filter((x) => x === "path-single-slash-absolute").length, 2);
+  const ok = codes({ permissions: { deny: ["Read(//Users/me/.ssh/**)", "Read(~/.aws/**)", "Edit(/src/**)", "Read(./.env)", "Read(//c/**/.env)"], additionalDirectories: ["../lib/"] } });
+  assert.ok(!ok.some((x) => /path-|additional|root/.test(x)), ok.join());
+});
 t("dogfood: this workspace's settings.json", () => {
   const p = path.join(__dirname, "..", "..", ".claude", "settings.json");
   if (!fs.existsSync(p)) return;
