@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude Code Stop hook keeps Claude running forever? Check stop_hook_active</title>
+<meta name="description" content="A Claude Code Stop hook that blocks (exit 2 or decision: block) sends Claude back to work. If the condition never resolves, it loops. Use stop_hook_active, an attempt counter, and a tested 'tests must pass' example.">
+<link rel="canonical" href="https://curpowsto.github.io/claude-settings-doctor/fix/stop-hook-infinite-loop/">
+<meta property="og:title" content="Claude Code Stop hook keeps Claude running forever? Check stop_hook_active">
+<meta property="og:description" content="A Claude Code Stop hook that blocks (exit 2 or decision: block) sends Claude back to work. If the condition never resolves, it loops. Use stop_hook_active, an attempt counter, and a tested 'tests must pass' example.">
+<meta property="og:type" content="article">
+<style>:root{--bg:#0f1115;--fg:#e6e6e6;--mut:#9aa0a6;--card:#171a21;--bd:#2a2f3a;--acc:#d97757}
+*{box-sizing:border-box}body{margin:0;font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:780px;margin:0 auto;padding:24px 16px 64px}h1{font-size:1.6rem;line-height:1.3}h2{font-size:1.15rem;margin-top:1.8em}
+a{color:var(--acc)}code{background:#232833;padding:1px 4px;border-radius:3px;font-size:.92em}
+pre{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:12px;overflow:auto;font:13px/1.5 ui-monospace,Consolas,monospace}
+pre code{background:none;padding:0}.cta{display:inline-block;background:var(--acc);color:#fff;padding:10px 16px;border-radius:8px;font-weight:600;text-decoration:none;margin:8px 0}
+.box{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px 16px;margin-top:24px}nav{font-size:.9rem;color:var(--mut)}footer{color:var(--mut);font-size:.85rem;margin-top:48px}
+ul.rel li{margin:4px 0}</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why does my Claude Code Stop hook cause an infinite loop?","acceptedAnswer":{"@type":"Answer","text":"A Stop hook that blocks (exit 2 or decision: block) sends Claude back to work. If the blocking condition never resolves, it keeps blocking. Check the stop_hook_active input field and allow the stop when it is true, or count attempts per session_id."}},{"@type":"Question","name":"What is stop_hook_active in Claude Code?","acceptedAnswer":{"@type":"Answer","text":"A boolean in the Stop/SubagentStop hook input. It is true when Claude is already continuing because a Stop hook blocked it earlier."}},{"@type":"Question","name":"Do Stop hooks support matchers?","acceptedAnswer":{"@type":"Answer","text":"No. Stop has no matcher support and a matcher field on it is silently ignored; SubagentStop matches on agent type."}}]}</script>
+</head>
+<body>
+<main>
+<nav><a href="https://curpowsto.github.io/claude-settings-doctor/">Claude Code Settings Doctor</a> › <a href="https://curpowsto.github.io/claude-settings-doctor/fix/">Fixes</a></nav>
+<h1>Stop hook loop: Claude never finishes because your hook keeps blocking</h1>
+<p>A <code>Stop</code> hook runs when Claude is about to end its turn. If it <b>blocks</b> — exit code 2 (stderr is the reason) or exit 0 with <code>{"decision": "block", "reason": "..."}</code> — Claude does not stop; it receives the reason and keeps working. That is great for "don't finish until the tests pass", and a trap when the condition can never become true (flaky test, missing tool, a check Claude can't fix).</p>
+<h2>The guard: <code>stop_hook_active</code></h2>
+<p>The hook input includes <code>stop_hook_active</code>. It is <code>true</code> when Claude is <i>already continuing because a Stop hook blocked</i>. The official advice is to check it (or inspect the transcript) so you don't block on a condition that will never resolve. Simplest rule: if it's <code>true</code>, let Claude stop.</p>
+<pre><code># .claude/hooks/tests_must_pass.py  - Stop hook: block once if tests fail
+import json, os, subprocess, sys
+data = json.load(sys.stdin)
+if data.get("stop_hook_active"):
+    sys.exit(0)  # we already sent Claude back once - let it stop now
+cmd = os.environ.get("STOP_TEST_CMD", "npm test --silent")
+r = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+if r.returncode != 0:
+    tail = (r.stdout + r.stderr)[-1500:]
+    print(json.dumps({"decision": "block",
+                      "reason": "Tests are failing (" + cmd + "). Fix them before finishing:\n" + tail}))
+sys.exit(0)</code></pre>
+<pre><code>{
+  "hooks": {
+    "Stop": [
+      { "hooks": [ { "type": "command",
+          "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/tests_must_pass.py\"",
+          "timeout": 300 } ] }
+    ]
+  }
+}</code></pre>
+<h2>Want more than one retry?</h2>
+<p>Checking <code>stop_hook_active</code> gives Claude exactly one extra attempt. For N attempts, keep a small counter file keyed by the <code>session_id</code> from the hook input, and allow the stop once it reaches N. Recent Claude Code versions also cap consecutive Stop-hook continuations on their own (see the hooks reference), but don't rely on that as your only brake — each loop burns tokens.</p>
+<h2>Other gotchas</h2>
+<ul>
+<li><b>No matcher:</b> <code>Stop</code> does not support matchers; a <code>matcher</code> field there is silently ignored. (<code>SubagentStop</code> matches on agent type.)</li>
+<li><b>Exit 1 doesn't block:</b> only exit 2 or <code>"decision": "block"</code> keeps Claude working.</li>
+<li><b>Timeout:</b> the default command-hook timeout may be too short for a full test suite — set <code>timeout</code> (in seconds).</li>
+<li><b>Dirty stdout:</b> JSON is only parsed if stdout is a single JSON object; log debugging output to stderr.</li>
+<li><b>Interrupts:</b> Stop hooks don't run when you interrupt Claude yourself.</li>
+</ul>
+<p>Paste your settings into the <a href="../../">Settings Doctor</a> to check the hook structure and catch a misplaced <code>matcher</code>.</p>
+<h2>Related fixes</h2><ul class="rel"><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/run-claude-code-unattended/">Running Claude Code unattended — a safety checklist</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/hooks-not-firing/">Claude Code hooks not firing — an 8-point checklist</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/hook-timeout-seconds/">Hook &quot;timeout&quot; is in seconds, not milliseconds</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/pretooluse-hook-permissiondecision/">PreToolUse hook not blocking? Use `permissionDecision`, not `decision`</a></li></ul>
+<div class="box"><strong>Check your whole file in 2 seconds.</strong> The free <a href="https://curpowsto.github.io/claude-settings-doctor/">Settings Doctor</a> runs in your browser (nothing is uploaded) and flags this and ~30 other mistakes with line numbers.<br><a class="cta" href="https://curpowsto.github.io/claude-settings-doctor/">Open the Settings Doctor →</a></div>
+<div class="box"><strong>Running Claude Code unattended?</strong> The <em>Guardrail Kit</em> packages a tested setup: heartbeat loop (PowerShell + bash), budget circuit-breaker Stop hook, protected-paths PreToolUse hook, state.json memory and a hardened settings.json. <a class="cta" href="https://3831154629179.gumroad.com/l/kubetz" rel="noopener">Get the Guardrail Kit ($9) →</a></div>
+<footer>Unofficial community guide, not affiliated with Anthropic. Verify against the <a href="https://code.claude.com/docs/en/settings" rel="nofollow">official settings docs</a>, <a href="https://code.claude.com/docs/en/permissions" rel="nofollow">permissions docs</a> and <a href="https://code.claude.com/docs/en/hooks" rel="nofollow">hooks docs</a>. Last reviewed 2026-12-03. <a href="https://github.com/curpowsto/claude-settings-doctor">Source &amp; corrections</a>.</footer>
+</main>
+</body>
+</html>

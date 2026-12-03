@@ -423,4 +423,87 @@ ${pre(`"PreToolUse": [
       ["Is \"decision\": \"block\" still supported in PreToolUse?", "It is deprecated for PreToolUse. Use hookSpecificOutput.permissionDecision (\"allow\", \"deny\", \"ask\") and permissionDecisionReason instead."],
     ],
   },
+  {
+    slug: "stop-hook-infinite-loop",
+    title: "Claude Code Stop hook keeps Claude running forever? Check stop_hook_active",
+    h1: "Stop hook loop: Claude never finishes because your hook keeps blocking",
+    desc: "A Claude Code Stop hook that blocks (exit 2 or decision: block) sends Claude back to work. If the condition never resolves, it loops. Use stop_hook_active, an attempt counter, and a tested 'tests must pass' example.",
+    related: ["pretooluse-hook-permissiondecision", "hooks-not-firing", "run-claude-code-unattended", "hook-timeout-seconds"],
+    html: `<p>A <code>Stop</code> hook runs when Claude is about to end its turn. If it <b>blocks</b> — exit code 2 (stderr is the reason) or exit 0 with <code>{"decision": "block", "reason": "..."}</code> — Claude does not stop; it receives the reason and keeps working. That is great for "don't finish until the tests pass", and a trap when the condition can never become true (flaky test, missing tool, a check Claude can't fix).</p>
+<h2>The guard: <code>stop_hook_active</code></h2>
+<p>The hook input includes <code>stop_hook_active</code>. It is <code>true</code> when Claude is <i>already continuing because a Stop hook blocked</i>. The official advice is to check it (or inspect the transcript) so you don't block on a condition that will never resolve. Simplest rule: if it's <code>true</code>, let Claude stop.</p>
+${pre(`# .claude/hooks/tests_must_pass.py  - Stop hook: block once if tests fail
+import json, os, subprocess, sys
+data = json.load(sys.stdin)
+if data.get("stop_hook_active"):
+    sys.exit(0)  # we already sent Claude back once - let it stop now
+cmd = os.environ.get("STOP_TEST_CMD", "npm test --silent")
+r = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+if r.returncode != 0:
+    tail = (r.stdout + r.stderr)[-1500:]
+    print(json.dumps({"decision": "block",
+                      "reason": "Tests are failing (" + cmd + "). Fix them before finishing:\\n" + tail}))
+sys.exit(0)`)}
+${pre(`{
+  "hooks": {
+    "Stop": [
+      { "hooks": [ { "type": "command",
+          "command": "python \\"$CLAUDE_PROJECT_DIR/.claude/hooks/tests_must_pass.py\\"",
+          "timeout": 300 } ] }
+    ]
+  }
+}`)}
+<h2>Want more than one retry?</h2>
+<p>Checking <code>stop_hook_active</code> gives Claude exactly one extra attempt. For N attempts, keep a small counter file keyed by the <code>session_id</code> from the hook input, and allow the stop once it reaches N. Recent Claude Code versions also cap consecutive Stop-hook continuations on their own (see the hooks reference), but don't rely on that as your only brake — each loop burns tokens.</p>
+<h2>Other gotchas</h2>
+<ul>
+<li><b>No matcher:</b> <code>Stop</code> does not support matchers; a <code>matcher</code> field there is silently ignored. (<code>SubagentStop</code> matches on agent type.)</li>
+<li><b>Exit 1 doesn't block:</b> only exit 2 or <code>"decision": "block"</code> keeps Claude working.</li>
+<li><b>Timeout:</b> the default command-hook timeout may be too short for a full test suite — set <code>timeout</code> (in seconds).</li>
+<li><b>Dirty stdout:</b> JSON is only parsed if stdout is a single JSON object; log debugging output to stderr.</li>
+<li><b>Interrupts:</b> Stop hooks don't run when you interrupt Claude yourself.</li>
+</ul>
+<p>Paste your settings into the <a href="../../">Settings Doctor</a> to check the hook structure and catch a misplaced <code>matcher</code>.</p>`,
+    faq: [
+      ["Why does my Claude Code Stop hook cause an infinite loop?", "A Stop hook that blocks (exit 2 or decision: block) sends Claude back to work. If the blocking condition never resolves, it keeps blocking. Check the stop_hook_active input field and allow the stop when it is true, or count attempts per session_id."],
+      ["What is stop_hook_active in Claude Code?", "A boolean in the Stop/SubagentStop hook input. It is true when Claude is already continuing because a Stop hook blocked it earlier."],
+      ["Do Stop hooks support matchers?", "No. Stop has no matcher support and a matcher field on it is silently ignored; SubagentStop matches on agent type."],
+    ],
+  },
+  {
+    slug: "hooks-windows-git-bash-powershell",
+    title: "Claude Code hooks not working on Windows: Git Bash vs PowerShell, the shell field, paths",
+    h1: "Claude Code hook works on Mac/Linux but fails on Windows",
+    desc: "On Windows, Claude Code runs hook commands in Git Bash, or in PowerShell when Git Bash isn't installed. Fix bash-only hooks with the shell field, CLAUDE_CODE_GIT_BASH_PATH, quoting and path tips.",
+    related: ["hooks-not-firing", "hook-relative-path", "settings-json-bom", "pretooluse-hook-permissiondecision"],
+    html: `<p>A hook's <code>command</code> string is handed to a shell: <code>sh -c</code> on macOS/Linux, <b>Git Bash on Windows</b>, or <b>PowerShell when Git Bash isn't installed</b>. Most hook examples online are written for bash, so on a Windows machine without Git for Windows they run in PowerShell and fail (or silently do nothing).</p>
+<h2>Fix 1: install Git for Windows (or point Claude Code at it)</h2>
+<p>With Git Bash present, bash-style hooks run as written. If it's installed somewhere Claude Code doesn't find, set the <code>CLAUDE_CODE_GIT_BASH_PATH</code> environment variable to your <code>bash.exe</code>.</p>
+<h2>Fix 2: say which shell you mean</h2>
+<p>Each command hook accepts a <code>shell</code> field: <code>"bash"</code> or <code>"powershell"</code>. Default is <code>"bash"</code> (or <code>"powershell"</code> on Windows without Git Bash). Writing a PowerShell hook? Say so explicitly:</p>
+${pre(`{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash",
+        "hooks": [ { "type": "command", "shell": "powershell",
+          "command": "& \\"$env:CLAUDE_PROJECT_DIR\\\\.claude\\\\hooks\\\\check.ps1\\"" } ] }
+    ]
+  }
+}`)}
+<h2>Fix 3: make the hook shell-agnostic</h2>
+<p>The most portable option is a script in a real language, invoked the same way everywhere: <code>"command": "python \\"$CLAUDE_PROJECT_DIR/.claude/hooks/check.py\\""</code> (bash form) or <code>node</code>. Keep the logic in the script, not in a one-line shell pipeline with <code>jq</code>, <code>grep</code> or <code>sed</code> that may not exist on Windows.</p>
+<h2>Windows-specific gotchas</h2>
+<ul>
+<li><b>Backslash paths:</b> paths in the hook input (e.g. <code>tool_input.file_path</code>) arrive with backslashes on Windows, even when the hook runs under Git Bash. Normalise them (<code>.replace("\\\\", "/")</code>) before matching patterns like <code>.claude/settings</code>.</li>
+<li><b><code>python3</code> vs <code>python</code>:</b> on Windows, <code>python3</code> may be missing or resolve to the Microsoft Store stub. Use the command that actually runs in your shell — test it in a terminal first.</li>
+<li><b>JSON escaping:</b> every backslash and inner double quote in <code>command</code> must be escaped in settings.json (<code>\\\\</code>, <code>\\"</code>); one mistake makes the whole file invalid and Claude Code ignores it.</li>
+<li><b>BOM:</b> files saved by older PowerShell (<code>Set-Content</code>, <code>Out-File</code> in Windows PowerShell 5.1) can start with a UTF-8 BOM — see the BOM guide below.</li>
+<li><b>Exit codes:</b> exit 2 blocks everywhere. On Windows <i>without</i> Git Bash, other non-zero exit codes can also count as a failure that blocks — so a crashing PowerShell hook may block every tool call.</li>
+</ul>
+<p>Paste your settings into the <a href="../../">Settings Doctor</a> to catch escaping errors, BOMs and wrong hook structure before Claude Code silently ignores the file.</p>`,
+    faq: [
+      ["Which shell runs Claude Code hooks on Windows?", "Git Bash when it is installed; otherwise PowerShell. You can choose per hook with the shell field (\"bash\" or \"powershell\"), and set CLAUDE_CODE_GIT_BASH_PATH if Git Bash is installed somewhere Claude Code does not find it."],
+      ["Why do file paths in my Claude Code hook input have backslashes?", "On Windows the paths arrive with backslash separators even when the hook runs under Git Bash. Normalise them before pattern matching."],
+    ],
+  },
 ];

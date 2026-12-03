@@ -219,6 +219,8 @@
               if (/ (?!")[A-Za-z]:\/[^"]* [^"]*/.test(h.command)) out.push(issue("warning", "unquoted-space-path", "`" + hp + ".command` may contain an unquoted path with spaces."));
             }
           }
+          if (h.shell !== undefined && ["bash", "powershell"].indexOf(h.shell) < 0)
+            out.push(issue("error", "bad-shell", "`" + hp + ".shell` is " + JSON.stringify(h.shell) + ".", "Use \"bash\" or \"powershell\" (lowercase). Default: bash, or powershell on Windows without Git Bash."));
           if (h.timeout !== undefined && (typeof h.timeout !== "number" || h.timeout <= 0)) out.push(issue("error", "bad-timeout", "`" + hp + ".timeout` must be a positive number (seconds)."));
           if (typeof h.timeout === "number" && h.timeout > 600) out.push(issue("info", "long-timeout", "`" + hp + ".timeout` is " + h.timeout + "s.", "Timeouts are in seconds, not milliseconds."));
         });

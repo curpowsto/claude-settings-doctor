@@ -61,6 +61,13 @@ t("Write(path) deny is a no-op", () => {
   assert.ok(!codes(D.lint(JSON.stringify({ permissions: { deny: ["Edit(.env)"] } }))).includes("write-rule-noop"));
 });
 t("manual is a valid defaultMode alias", () => { assert.ok(!codes(D.lint(JSON.stringify({ permissions: { defaultMode: "manual" } }))).includes("bad-default-mode")); });
+t("hook shell field: valid values ok, others flagged", () => {
+  const mk = (shell) => JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", shell, command: "echo hi" }] }] } });
+  assert.ok(!codes(D.lint(mk("powershell"))).includes("bad-shell"));
+  assert.ok(!codes(D.lint(mk("bash"))).includes("bad-shell"));
+  assert.ok(codes(D.lint(mk("PowerShell"))).includes("bad-shell"));
+  assert.ok(codes(D.lint(mk("pwsh"))).includes("bad-shell"));
+});
 t("dogfood: this workspace's settings.json", () => {
   const p = path.join(__dirname, "..", "..", ".claude", "settings.json");
   if (!fs.existsSync(p)) return;

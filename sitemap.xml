@@ -18,4 +18,6 @@
   <url><loc>https://curpowsto.github.io/claude-settings-doctor/fix/posttooluse-format-on-save/</loc><lastmod>2026-12-03</lastmod></url>
   <url><loc>https://curpowsto.github.io/claude-settings-doctor/fix/settings-local-json-vs-settings-json/</loc><lastmod>2026-12-03</lastmod></url>
   <url><loc>https://curpowsto.github.io/claude-settings-doctor/fix/pretooluse-hook-permissiondecision/</loc><lastmod>2026-12-03</lastmod></url>
+  <url><loc>https://curpowsto.github.io/claude-settings-doctor/fix/stop-hook-infinite-loop/</loc><lastmod>2026-12-03</lastmod></url>
+  <url><loc>https://curpowsto.github.io/claude-settings-doctor/fix/hooks-windows-git-bash-powershell/</loc><lastmod>2026-12-03</lastmod></url>
 </urlset>

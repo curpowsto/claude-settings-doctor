@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude Code hooks not working on Windows: Git Bash vs PowerShell, the shell field, paths</title>
+<meta name="description" content="On Windows, Claude Code runs hook commands in Git Bash, or in PowerShell when Git Bash isn't installed. Fix bash-only hooks with the shell field, CLAUDE_CODE_GIT_BASH_PATH, quoting and path tips.">
+<link rel="canonical" href="https://curpowsto.github.io/claude-settings-doctor/fix/hooks-windows-git-bash-powershell/">
+<meta property="og:title" content="Claude Code hooks not working on Windows: Git Bash vs PowerShell, the shell field, paths">
+<meta property="og:description" content="On Windows, Claude Code runs hook commands in Git Bash, or in PowerShell when Git Bash isn't installed. Fix bash-only hooks with the shell field, CLAUDE_CODE_GIT_BASH_PATH, quoting and path tips.">
+<meta property="og:type" content="article">
+<style>:root{--bg:#0f1115;--fg:#e6e6e6;--mut:#9aa0a6;--card:#171a21;--bd:#2a2f3a;--acc:#d97757}
+*{box-sizing:border-box}body{margin:0;font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:780px;margin:0 auto;padding:24px 16px 64px}h1{font-size:1.6rem;line-height:1.3}h2{font-size:1.15rem;margin-top:1.8em}
+a{color:var(--acc)}code{background:#232833;padding:1px 4px;border-radius:3px;font-size:.92em}
+pre{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:12px;overflow:auto;font:13px/1.5 ui-monospace,Consolas,monospace}
+pre code{background:none;padding:0}.cta{display:inline-block;background:var(--acc);color:#fff;padding:10px 16px;border-radius:8px;font-weight:600;text-decoration:none;margin:8px 0}
+.box{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px 16px;margin-top:24px}nav{font-size:.9rem;color:var(--mut)}footer{color:var(--mut);font-size:.85rem;margin-top:48px}
+ul.rel li{margin:4px 0}</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Which shell runs Claude Code hooks on Windows?","acceptedAnswer":{"@type":"Answer","text":"Git Bash when it is installed; otherwise PowerShell. You can choose per hook with the shell field (\"bash\" or \"powershell\"), and set CLAUDE_CODE_GIT_BASH_PATH if Git Bash is installed somewhere Claude Code does not find it."}},{"@type":"Question","name":"Why do file paths in my Claude Code hook input have backslashes?","acceptedAnswer":{"@type":"Answer","text":"On Windows the paths arrive with backslash separators even when the hook runs under Git Bash. Normalise them before pattern matching."}}]}</script>
+</head>
+<body>
+<main>
+<nav><a href="https://curpowsto.github.io/claude-settings-doctor/">Claude Code Settings Doctor</a> › <a href="https://curpowsto.github.io/claude-settings-doctor/fix/">Fixes</a></nav>
+<h1>Claude Code hook works on Mac/Linux but fails on Windows</h1>
+<p>A hook's <code>command</code> string is handed to a shell: <code>sh -c</code> on macOS/Linux, <b>Git Bash on Windows</b>, or <b>PowerShell when Git Bash isn't installed</b>. Most hook examples online are written for bash, so on a Windows machine without Git for Windows they run in PowerShell and fail (or silently do nothing).</p>
+<h2>Fix 1: install Git for Windows (or point Claude Code at it)</h2>
+<p>With Git Bash present, bash-style hooks run as written. If it's installed somewhere Claude Code doesn't find, set the <code>CLAUDE_CODE_GIT_BASH_PATH</code> environment variable to your <code>bash.exe</code>.</p>
+<h2>Fix 2: say which shell you mean</h2>
+<p>Each command hook accepts a <code>shell</code> field: <code>"bash"</code> or <code>"powershell"</code>. Default is <code>"bash"</code> (or <code>"powershell"</code> on Windows without Git Bash). Writing a PowerShell hook? Say so explicitly:</p>
+<pre><code>{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash",
+        "hooks": [ { "type": "command", "shell": "powershell",
+          "command": "&amp; \"$env:CLAUDE_PROJECT_DIR\\.claude\\hooks\\check.ps1\"" } ] }
+    ]
+  }
+}</code></pre>
+<h2>Fix 3: make the hook shell-agnostic</h2>
+<p>The most portable option is a script in a real language, invoked the same way everywhere: <code>"command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/check.py\""</code> (bash form) or <code>node</code>. Keep the logic in the script, not in a one-line shell pipeline with <code>jq</code>, <code>grep</code> or <code>sed</code> that may not exist on Windows.</p>
+<h2>Windows-specific gotchas</h2>
+<ul>
+<li><b>Backslash paths:</b> paths in the hook input (e.g. <code>tool_input.file_path</code>) arrive with backslashes on Windows, even when the hook runs under Git Bash. Normalise them (<code>.replace("\\", "/")</code>) before matching patterns like <code>.claude/settings</code>.</li>
+<li><b><code>python3</code> vs <code>python</code>:</b> on Windows, <code>python3</code> may be missing or resolve to the Microsoft Store stub. Use the command that actually runs in your shell — test it in a terminal first.</li>
+<li><b>JSON escaping:</b> every backslash and inner double quote in <code>command</code> must be escaped in settings.json (<code>\\</code>, <code>\"</code>); one mistake makes the whole file invalid and Claude Code ignores it.</li>
+<li><b>BOM:</b> files saved by older PowerShell (<code>Set-Content</code>, <code>Out-File</code> in Windows PowerShell 5.1) can start with a UTF-8 BOM — see the BOM guide below.</li>
+<li><b>Exit codes:</b> exit 2 blocks everywhere. On Windows <i>without</i> Git Bash, other non-zero exit codes can also count as a failure that blocks — so a crashing PowerShell hook may block every tool call.</li>
+</ul>
+<p>Paste your settings into the <a href="../../">Settings Doctor</a> to catch escaping errors, BOMs and wrong hook structure before Claude Code silently ignores the file.</p>
+<h2>Related fixes</h2><ul class="rel"><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/hooks-not-firing/">Claude Code hooks not firing — an 8-point checklist</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/settings-json-bom/">settings.json starts with a BOM (PowerShell Set-Content / Out-File)</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/hook-relative-path/">Hook script &quot;not found&quot;: use $CLAUDE_PROJECT_DIR instead of relative paths</a></li><li><a href="https://curpowsto.github.io/claude-settings-doctor/fix/pretooluse-hook-permissiondecision/">PreToolUse hook not blocking? Use `permissionDecision`, not `decision`</a></li></ul>
+<div class="box"><strong>Check your whole file in 2 seconds.</strong> The free <a href="https://curpowsto.github.io/claude-settings-doctor/">Settings Doctor</a> runs in your browser (nothing is uploaded) and flags this and ~30 other mistakes with line numbers.<br><a class="cta" href="https://curpowsto.github.io/claude-settings-doctor/">Open the Settings Doctor →</a></div>
+<div class="box"><strong>Running Claude Code unattended?</strong> The <em>Guardrail Kit</em> packages a tested setup: heartbeat loop (PowerShell + bash), budget circuit-breaker Stop hook, protected-paths PreToolUse hook, state.json memory and a hardened settings.json. <a class="cta" href="https://3831154629179.gumroad.com/l/kubetz" rel="noopener">Get the Guardrail Kit ($9) →</a></div>
+<footer>Unofficial community guide, not affiliated with Anthropic. Verify against the <a href="https://code.claude.com/docs/en/settings" rel="nofollow">official settings docs</a>, <a href="https://code.claude.com/docs/en/permissions" rel="nofollow">permissions docs</a> and <a href="https://code.claude.com/docs/en/hooks" rel="nofollow">hooks docs</a>. Last reviewed 2026-12-03. <a href="https://github.com/curpowsto/claude-settings-doctor">Source &amp; corrections</a>.</footer>
+</main>
+</body>
+</html>
